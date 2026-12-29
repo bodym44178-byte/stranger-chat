@@ -998,11 +998,17 @@ h1 {
 
   .elapsed { order: 3; margin-left: auto; }
 
-  .chat-head { padding: 10px 12px; }
+  .chat-head { padding: 10px 12px; gap: 8px; }
 
   .flag { width: 40px; height: 40px; font-size: 21px; border-radius: 12px; }
 
   .peer-text strong { font-size: 14.5px; }
+
+  .peer-sub { white-space: nowrap; }
+
+  .sub-long { display: none; }
+
+  .chat-actions .btn-sm { padding: 6px 10px; font-size: 12px; }
 
   .game-bar { padding: 8px 12px; }
 
