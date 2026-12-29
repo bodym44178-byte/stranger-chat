@@ -24,11 +24,15 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_TEXT = 500;        // أقصى طول للرسالة
-const MAX_FRAME = 16 * 1024; // أقصى حجم لأي frame جاي من المتصفح
+const MAX_FRAME = 1400 * 1024; // أقصى حجم لأي frame (صورة ٧٠٠ كيلو بتبقى ~٩٣٠ كيلو base64)
 const MAX_WAIT_MS = 10 * 60 * 1000;
 const REACTIONS = ['❤️', '😂', '🔥', '👍', '😢', '😮'];
 const REACTION_SET = new Set(REACTIONS);
-const MAX_ROOM_MSGS = 200;   // آخر ٢٠٠ رسالة في الغرفة، عشان الرياكشنز
+const MAX_ROOM_MSGS = 200;
+const MAX_IMAGE_BYTES = 700 * 1024;        // صورة واحدة: ٧٠٠ كيلو
+const MAX_ROOM_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_IMAGES_PER_ROOM = 10;
+const IMAGE_GAP_MS = 4000;   // آخر ٢٠٠ رسالة في الغرفة، عشان الرياكشنز
 const TYPING_GAP_MS = 1200;  // أقصى تكرار لإشعار "بيكتب" من نفس العميل
 const SKIP_COOLDOWN_MS = 30 * 1000;
 const PREF_FALLBACK_MS = 20 * 1000; // لو مفيش توافق، بنطابق عشوائي بعد شوية // مش هنرجع نطابق نفس الشخصين على طول بعد Skip
@@ -637,6 +641,18 @@ function notifyWatchers(sid) {
 /* ------------------------------------------------------------------ */
 
 /** بيسجّل رسالة في ذاكرة الغرفة ويرجّعها بـ id ثابت للطرفين. */
+/** بيتأكد إن اللي جاي صورة فعلًا من أول بايتات الملف، مش مجرد اسم. */
+function looksLikeImage(buf, kind) {
+  if (buf.length < 12) return false;
+  if (kind === 'jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (kind === 'png') return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  if (kind === 'gif') return buf.subarray(0, 3).toString('ascii') === 'GIF';
+  if (kind === 'webp') {
+    return buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+  }
+  return false;
+}
+
 function roomMessage(room, side, kind, value) {
   const entry = { id: 'm' + (++room.msgSeq), side, kind, value, reactions: { a: null, b: null } };
   room.msgs.push(entry);
@@ -920,6 +936,51 @@ async function handleMessage(client, raw) {
       const entry = roomMessage(room, side, 'sticker', sticker.emoji);
       client.send({ t: 'sticker', id: entry.id, sticker: sticker.id, emoji: sticker.emoji, mine: true });
       other.send({ t: 'sticker', id: entry.id, sticker: sticker.id, emoji: sticker.emoji, mine: false });
+      break;
+    }
+
+    case 'image': {
+      if (client.status !== 'chatting' || !client.room) return;
+      const room = client.room;
+
+      // الصور بتعدي في الذاكرة بس: مش بتتكتب على ديسك ولا بتتحفظ، وبتختفي مع الغرفة
+      const data = typeof msg.data === 'string' ? msg.data : '';
+      const match = /^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(data);
+      if (!match) {
+        client.send({ t: 'blocked', reason: 'image_type' });
+        return;
+      }
+
+      const bytes = Buffer.from(match[2], 'base64');
+      if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) {
+        client.send({ t: 'blocked', reason: 'image_big' });
+        return;
+      }
+      if (!looksLikeImage(bytes, match[1])) {
+        client.send({ t: 'blocked', reason: 'image_type' });
+        return;
+      }
+
+      const now = Date.now();
+      if (now - (client.lastImageAt || 0) < IMAGE_GAP_MS) {
+        client.send({ t: 'notice', code: 'image_slow' });
+        return;
+      }
+      if ((room.imageCount || 0) >= MAX_IMAGES_PER_ROOM
+        || (room.imageBytes || 0) + bytes.length > MAX_ROOM_IMAGE_BYTES) {
+        client.send({ t: 'notice', code: 'image_limit' });
+        return;
+      }
+
+      client.lastImageAt = now;
+      room.imageCount = (room.imageCount || 0) + 1;
+      room.imageBytes = (room.imageBytes || 0) + bytes.length;
+
+      const side = room.a === client ? 'a' : 'b';
+      const other = room.a === client ? room.b : room.a;
+      const entry = roomMessage(room, side, 'image', data);
+      client.send({ t: 'image', id: entry.id, data, mine: true });
+      other.send({ t: 'image', id: entry.id, data, mine: false });
       break;
     }
 

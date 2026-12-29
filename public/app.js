@@ -73,6 +73,9 @@ const el = {
   stickerPop: $('sticker-pop'),
   stickerGrid: $('sticker-grid'),
   stickerBtn: $('sticker-btn'),
+  imgBtn: $('img-btn'),
+  imgInput: $('img-input'),
+  photoChip: $('photo-chip'),
   skipInline: $('skip-inline'),
   gamesBtn: $('games-btn'),
   stickerClose: $('sticker-close'),
@@ -643,6 +646,11 @@ function handle(msg) {
       record('s', msg.emoji, msg.mine === true);
       break;
 
+    case 'image':
+      addMessage({ id: msg.id, kind: 'image', value: msg.data, mine: msg.mine === true });
+      record('p', 'Photo', msg.mine === true);
+      break;
+
     case 'react':
       applyReactions(msg.id, msg.reactions || []);
       break;
@@ -671,6 +679,8 @@ function handle(msg) {
     case 'blocked':
       if (msg.reason === 'link') setNote(TEXT.blockedLink, true);
       else if (msg.reason === 'profanity') setNote(TEXT.blockedProfanity, true);
+      else if (msg.reason === 'image_type') setNote('That file is not a photo we can show (JPEG, PNG, WebP or GIF).', true);
+      else if (msg.reason === 'image_big') setNote('That photo is too big — keep it under 700 KB.', true);
       else setNote(TEXT.blockedContact, true);
       break;
 
@@ -779,6 +789,8 @@ function noticeText(code) {
     case 'game_already': return 'You already went.';
     case 'game_invite_pending': return 'An invite is already waiting for them.';
     case 'game_abandoned': return 'That game was left for too long, so it closed.';
+    case 'image_slow': return 'One photo at a time — give it a few seconds.';
+    case 'image_limit': return 'That is enough photos for this chat.';
     default: return 'That didn’t go through.';
   }
 }
@@ -804,6 +816,15 @@ function addMessage({ id, kind, value, mine, into }) {
 
   if (kind === 'sticker') {
     line.append(node('span', 'sticker-bubble', value));
+  } else if (kind === 'image') {
+    const box = node('div', 'bubble photo');
+    const img = document.createElement('img');
+    img.src = value;
+    img.alt = 'Photo';
+    img.loading = 'lazy';
+    img.addEventListener('load', () => { if (!into) scrollDown(); });
+    box.append(img);
+    line.append(box);
   } else {
     line.append(node('div', 'bubble', value));
   }
@@ -1450,6 +1471,73 @@ function buildWyr(s) {
   return parts;
 }
 
+/* ---------------------------------------------------------------- photos */
+
+const MAX_PHOTO_EDGE = 1280;
+const MAX_PHOTO_BYTES = 700 * 1024;
+
+function pickPhoto() {
+  if (phase !== 'chat') return;
+  el.imgInput.value = '';
+  el.imgInput.click();
+}
+
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, MAX_PHOTO_EDGE / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+
+      // بنعيد الترميز دايمًا: بيصغّر الصورة وبيشيل بيانات الكاميرا والموقع من الـ EXIF
+      let quality = 0.82;
+      let out = canvas.toDataURL('image/jpeg', quality);
+      while (out.length * 0.75 > MAX_PHOTO_BYTES && quality > 0.4) {
+        quality -= 0.12;
+        out = canvas.toDataURL('image/jpeg', quality);
+      }
+      if (out.length * 0.75 > MAX_PHOTO_BYTES) {
+        reject(new Error('big'));
+        return;
+      }
+      resolve(out);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('type'));
+    };
+    img.src = url;
+  });
+}
+
+el.imgBtn.addEventListener('click', pickPhoto);
+el.photoChip.addEventListener('click', () => {
+  setGamesSheet(false);
+  pickPhoto();
+});
+
+el.imgInput.addEventListener('change', async () => {
+  const file = el.imgInput.files && el.imgInput.files[0];
+  if (!file || phase !== 'chat') return;
+  if (!/^image\//.test(file.type)) {
+    setNote('That file is not a photo we can show.', true);
+    return;
+  }
+  try {
+    const data = await shrinkPhoto(file);
+    if (!send({ t: 'image', data })) setNote(TEXT.connectionLost, true);
+  } catch (err) {
+    setNote(err.message === 'big' ? 'That photo is too big — keep it under 700 KB.' : 'That file is not a photo we can show.', true);
+  }
+});
+
 /* -------------------------------------------------------------- stickers */
 
 function renderStickers() {
@@ -1648,6 +1736,12 @@ function openHistoryItem(item) {
 
   el.historyMessages.replaceChildren();
   for (const m of item.msgs) {
+    if (m.k === 'p') {
+      const row = node('div', 'msg-row' + (m.m ? ' mine' : ''));
+      row.append(node('div', 'bubble', 'Photo (not saved)'));
+      el.historyMessages.append(row);
+      continue;
+    }
     if (m.k === 'i') {
       const row = node('div', 'msg-row ice-row' + (m.m ? ' mine' : ''));
       const card = node('div', 'ice-msg');

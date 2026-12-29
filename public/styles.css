@@ -42,6 +42,7 @@
 * { box-sizing: border-box; }
 
 .only-mobile { display: none !important; }
+.only-desktop { display: inline-flex; }
 
 [hidden] { display: none !important; }
 
@@ -1562,6 +1563,26 @@ input, textarea { font-family: inherit; }
 
 .note.warn { color: var(--accent-2); }
 
+/* photos */
+
+.bubble.photo {
+  padding: 4px;
+  background: var(--card);
+  border-radius: 16px 16px 16px 5px;
+  overflow: hidden;
+}
+
+.msg-row.mine .bubble.photo { background: rgba(255, 121, 92, 0.2); border-radius: 16px 16px 5px 16px; }
+
+.bubble.photo img {
+  display: block;
+  max-width: min(320px, 62vw);
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+}
+
 /* stickers */
 
 .sticker-pop {
@@ -2110,6 +2131,7 @@ input, textarea { font-family: inherit; }
   .bottomnav { display: none; }
 
   .only-mobile { display: inline-flex !important; }
+  .only-desktop { display: none !important; }
   .chat-actions #skip { display: none; }
 
   /* games live in a sheet opened from the composer on the phone */

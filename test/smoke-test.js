@@ -449,6 +449,51 @@ async function runCountry() {
   demoServer = null;
 }
 
+/* ------------------------------------------------------------------ الصور */
+
+const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+async function runImages() {
+  const A = await connect('IM1');
+  const B = await connect('IM2');
+  send(A, { t: 'hello', sid: 'imimimim1111aaaa' });
+  send(B, { t: 'hello', sid: 'imimimim2222bbbb' });
+  await waitFor(A, is('hello'), 'hello');
+  await waitFor(B, is('hello'), 'hello');
+  await waitFor(A, is('matched'), 'matched');
+  await waitFor(B, is('matched'), 'matched');
+
+  send(A, { t: 'image', data: TINY_PNG });
+  const imgA = await waitFor(A, is('image'), 'image A');
+  const imgB = await waitFor(B, is('image'), 'image B');
+  assert.equal(imgA.id, imgB.id);
+  assert.equal(imgA.mine, true);
+  assert.equal(imgB.mine, false);
+  assert.ok(imgB.data.startsWith('data:image/png;base64,'));
+  ok('الصورة بتوصل للطرف التاني زي ما هي');
+
+  send(A, { t: 'image', data: 'data:text/plain;base64,aGVsbG8=' });
+  assert.equal((await waitFor(A, is('blocked'), 'wrong type')).reason, 'image_type');
+  ok('نوع ملف مش صورة بيترفض');
+
+  send(A, { t: 'image', data: 'data:image/png;base64,aGVsbG8gd29ybGQhISE=' });
+  assert.equal((await waitFor(A, is('blocked'), 'fake png')).reason, 'image_type');
+  ok('صورة مزيفة (البايتات مش صورة) بتترفض');
+
+  const huge = 'data:image/jpeg;base64,' + Buffer.alloc(800 * 1024, 0xff).toString('base64');
+  send(A, { t: 'image', data: huge });
+  assert.equal((await waitFor(A, is('blocked'), 'too big')).reason, 'image_big');
+  ok('صورة أكبر من الحد بتترفض');
+
+  send(A, { t: 'image', data: TINY_PNG });
+  assert.equal((await waitFor(A, is('notice'), 'too fast')).code, 'image_slow');
+  ok('مفيش صور ورا بعض بسرعة');
+
+  A.ws.close();
+  B.ws.close();
+  await sleep(200);
+}
+
 /* ------------------------------------------------- الماتشنج باللغة والاهتمام */
 
 async function runPrefs() {
@@ -746,6 +791,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runImages();
   await runPrefs();
   await runPresence();
   await runGameFlow();
