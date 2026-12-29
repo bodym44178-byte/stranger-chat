@@ -4,8 +4,11 @@
  * Stranger Chat — سيرفر صغير لموقع دردشة عشوائية.
  *
  * - Node.js بس، من غير أي مكتبات خارجية (الـ WebSocket مكتوب هنا بنفسه).
- * - كل حاجة في الذاكرة: طابور انتظار + غرف. مفيش قاعدة بيانات.
- * - الرسايل بتتبعت وتخلص، مش بتتخزن على السيرفر.
+ * - كل حاجة في الذاكرة: طابور انتظار + غرف. مفيش قاعدة بيانات، ومفيش رسالة بتتخزن.
+ * - المطابقة أوتوماتيك: أول ما حد يفتح الصفحة بيدخل الطابور، وأول ما يبقى
+ *   فيه اتنين بيبقوا في غرفة على طول من غير ما حد يدوس Start.
+ * - بلد الطرف التاني بتتجاب من الـ IP على السيرفر (ip-api.com) والـ IP نفسه
+ *   مبيتبعتش لأي حد.
  */
 
 const http = require('node:http');
@@ -13,6 +16,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { inspectMessage } = require('./lib/filter');
+const { GAMES, isGame } = require('./lib/games');
+const { getSticker, stickerCatalog } = require('./lib/stickers');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -20,6 +25,7 @@ const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_TEXT = 500;        // أقصى طول للرسالة
 const MAX_FRAME = 16 * 1024; // أقصى حجم لأي frame جاي من المتصفح
 const MAX_WAIT_MS = 10 * 60 * 1000;
+const SKIP_COOLDOWN_MS = 30 * 1000; // مش هنرجع نطابق نفس الشخصين على طول بعد Skip
 
 /* ------------------------------------------------------------------ */
 /* ملفات الموقع                                                        */
@@ -33,6 +39,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 function serveStatic(req, res) {
@@ -61,7 +68,7 @@ function serveStatic(req, res) {
   fs.readFile(filePath, (err, data) => {
     if (err) {
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end('<!doctype html><meta charset="utf-8"><title>404</title><p>مش موجود / Not found</p>');
+      res.end('<!doctype html><meta charset="utf-8"><title>404</title><p>Not found</p>');
       return;
     }
     res.writeHead(200, {
@@ -71,6 +78,124 @@ function serveStatic(req, res) {
     });
     res.end(req.method === 'HEAD' ? undefined : data);
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* بلد الزائر — من الـ IP، على السيرفر، ومحفوظة في الكاش                */
+/* ------------------------------------------------------------------ */
+
+const COUNTRY_TTL = 6 * 60 * 60 * 1000;      // بلد معروف: 6 ساعات
+const COUNTRY_FAIL_TTL = 10 * 60 * 1000;     // محاولة فاشلة: 10 دقايق
+const COUNTRY_CACHE_MAX = 4000;
+const COUNTRY_TIMEOUT = 1200;
+
+// للتجربة المحلية بس: SC_DEMO_COUNTRY=EG,BR بيخلي الاتصالات من localhost
+// تاخد البلدان دي بالترتيب بدل ما تسأل ip-api (لأن 127.0.0.1 مالوش بلد).
+const DEMO_COUNTRIES = String(process.env.SC_DEMO_COUNTRY || '')
+  .split(',')
+  .map((c) => c.trim().toUpperCase())
+  .filter((c) => /^[A-Z]{2}$/.test(c));
+let demoCursor = 0;
+
+const countryCache = new Map();
+
+function clientIp(req) {
+  const raw = req.headers['x-forwarded-for'];
+  const first = String(Array.isArray(raw) ? raw[0] : raw || '').split(',')[0].trim();
+  const ip = first || req.socket.remoteAddress || '';
+  return String(ip).replace(/^::ffff:/i, '').replace(/^\[|\]$/g, '');
+}
+
+function isPrivateIp(ip) {
+  if (!ip) return true;
+  if (ip === '::1' || ip === 'localhost') return true;
+  if (/^127\./.test(ip)) return true;
+  if (/^10\./.test(ip)) return true;
+  if (/^192\.168\./.test(ip)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return true;
+  if (/^169\.254\./.test(ip)) return true;
+  if (/^(fc|fd|fe80)/i.test(ip) && ip.includes(':')) return true;
+  return false;
+}
+
+function cacheGet(ip) {
+  const hit = countryCache.get(ip);
+  if (!hit) return undefined;
+  const ttl = hit.code ? COUNTRY_TTL : COUNTRY_FAIL_TTL;
+  if (Date.now() - hit.at > ttl) {
+    countryCache.delete(ip);
+    return undefined;
+  }
+  return hit.code;
+}
+
+function cacheSet(ip, code) {
+  if (countryCache.size >= COUNTRY_CACHE_MAX) {
+    const oldest = countryCache.keys().next().value;
+    countryCache.delete(oldest);
+  }
+  countryCache.set(ip, { code, at: Date.now() });
+}
+
+function lookupCountry(ip) {
+  if (!ip || isPrivateIp(ip) || !/^[0-9a-f.:]+$/i.test(ip)) return Promise.resolve(null);
+
+  const cached = cacheGet(ip);
+  if (cached !== undefined) return Promise.resolve(cached);
+
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (code) => {
+      if (done) return;
+      done = true;
+      cacheSet(ip, code);
+      resolve(code);
+    };
+
+    let req;
+    try {
+      req = http.get(
+        {
+          host: 'ip-api.com',
+          path: '/json/' + encodeURIComponent(ip) + '?fields=status,countryCode',
+          timeout: COUNTRY_TIMEOUT,
+          headers: { 'User-Agent': 'stranger-chat/1.0', Accept: 'application/json' },
+        },
+        (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            body += chunk;
+            if (body.length > 2000) { req.destroy(); finish(null); }
+          });
+          res.on('end', () => {
+            try {
+              const data = JSON.parse(body);
+              const code = data && data.status === 'success' ? String(data.countryCode || '').toUpperCase() : '';
+              finish(/^[A-Z]{2}$/.test(code) ? code : null);
+            } catch {
+              finish(null);
+            }
+          });
+          res.on('error', () => finish(null));
+        }
+      );
+    } catch {
+      finish(null);
+      return;
+    }
+
+    req.on('timeout', () => { req.destroy(); finish(null); });
+    req.on('error', () => finish(null));
+  });
+}
+
+function countryForConnection(ip) {
+  if (DEMO_COUNTRIES.length && isPrivateIp(ip)) {
+    const code = DEMO_COUNTRIES[demoCursor++ % DEMO_COUNTRIES.length];
+    return Promise.resolve(code);
+  }
+  return lookupCountry(ip);
 }
 
 /* ------------------------------------------------------------------ */
@@ -240,7 +365,7 @@ server.on('upgrade', (req, socket) => {
     }
   );
 
-  const client = new Client(conn);
+  const client = new Client(conn, clientIp(req));
   clients.set(conn, client);
   broadcastStats();
 });
@@ -249,21 +374,25 @@ server.on('upgrade', (req, socket) => {
 /* حالة السيرفر: الطابور والغرف (في الذاكرة بس)                        */
 /* ------------------------------------------------------------------ */
 
-const clients = new Map();   // WSConnection -> Client
-const queue = [];            // Client[] اللي مستنيين
+const clients = new Map();      // WSConnection -> Client
+const queue = [];               // Client[] اللي مستنيين
 const blockedPairs = new Set(); // "sidA|sidB" — اللي اتبلع عنهم بلاغ
+const skipCooldown = new Map(); // "sidA|sidB" -> وقت الـ Skip
 const reportCount = new Map();  // sid -> عدد البلاغات
 
 let nextClientId = 1;
 let nextRoomId = 1;
 
 class Client {
-  constructor(conn) {
+  constructor(conn, ip) {
     this.conn = conn;
     this.id = nextClientId++;
+    this.ip = ip || '';          // بيفضل على السيرفر، مبيتبعتش لأي حد
+    this.country = null;         // ISO code أو null
+    this.countryPromise = countryForConnection(this.ip);
     this.sid = null;
     this.room = null;
-    this.status = 'idle'; // idle | waiting | chatting
+    this.status = 'idle';        // idle | waiting | chatting
     this.sentAt = [];
     this.waitTimer = null;
   }
@@ -301,26 +430,47 @@ function broadcastStats() {
 /* المطابقة                                                            */
 /* ------------------------------------------------------------------ */
 
-function startSearch(client) {
-  if (client.status === 'chatting' && client.room) return;
-
-  if (client.status !== 'waiting') {
-    client.status = 'waiting';
-    queue.push(client);
-    clearTimeout(client.waitTimer);
-    client.waitTimer = setTimeout(() => {
-      if (client.status === 'waiting') {
-        removeFromQueue(client);
-        client.status = 'idle';
-        client.send({ t: 'timeout' });
-        broadcastStats();
-      }
-    }, MAX_WAIT_MS);
+function recentSkip(a, b) {
+  const at = skipCooldown.get(pairKey(a, b));
+  if (!at) return false;
+  if (Date.now() - at > SKIP_COOLDOWN_MS) {
+    skipCooldown.delete(pairKey(a, b));
+    return false;
   }
+  return true;
+}
 
-  client.send({ t: 'waiting' });
+/** بيدخّل العميل في الطابور. لو فيه حد مستني، بيتطابقوا على طول. */
+function enqueue(client) {
+  if (!client.sid || !client.conn.open) return;
+  if (client.status === 'chatting' || client.status === 'waiting') return;
+
+  client.status = 'waiting';
+  queue.push(client);
+
+  clearTimeout(client.waitTimer);
+  client.waitTimer = setTimeout(() => {
+    if (client.status === 'waiting') {
+      removeFromQueue(client);
+      client.status = 'idle';
+      client.send({ t: 'timeout' });
+      broadcastStats();
+    }
+  }, MAX_WAIT_MS);
+
   tryMatch();
+
+  // لو لسه مستني، نبلغه إنه في الطابور
+  if (client.status === 'waiting') {
+    client.send({ t: 'waiting', online: clients.size, waiting: countWaiting() });
+  }
   broadcastStats();
+}
+
+function countWaiting() {
+  let n = 0;
+  for (const c of clients.values()) if (c.status === 'waiting') n++;
+  return n;
 }
 
 function removeFromQueue(client) {
@@ -344,6 +494,7 @@ function tryMatch() {
       if (!a.sid || !b.sid) continue;
       if (a.sid === b.sid) continue;
       if (blockedPairs.has(pairKey(a.sid, b.sid))) continue;
+      if (recentSkip(a.sid, b.sid)) continue;
 
       queue.splice(j, 1);
       queue.splice(i, 1);
@@ -357,19 +508,21 @@ function tryMatch() {
 }
 
 function openRoom(a, b) {
-  const room = { id: nextRoomId++, a, b, openedAt: Date.now() };
+  const room = { id: nextRoomId++, a, b, openedAt: Date.now(), game: null };
   a.room = room;
   b.room = room;
   a.status = b.status = 'chatting';
 
-  a.send({ t: 'matched', room: room.id });
-  b.send({ t: 'matched', room: room.id });
+  // كل واحد بياخد بلد التاني (كود ISO بس — مفيش IP)
+  a.send({ t: 'matched', room: room.id, you: 'a', peer: { country: b.country || null } });
+  b.send({ t: 'matched', room: room.id, you: 'b', peer: { country: a.country || null } });
 }
 
 function closeRoom(room, leaver, reason) {
   const other = room.a === leaver ? room.b : room.a;
   room.a.room = null;
   room.b.room = null;
+  room.game = null;
   if (leaver.status === 'chatting') leaver.status = 'idle';
   if (other.status === 'chatting') other.status = 'idle';
   other.send({ t: 'peer_left', reason });
@@ -377,10 +530,72 @@ function closeRoom(room, leaver, reason) {
 }
 
 /* ------------------------------------------------------------------ */
+/* الألعاب                                                             */
+/* ------------------------------------------------------------------ */
+
+function sendGame(room) {
+  if (!room.game) {
+    room.a.send({ t: 'game', game: null });
+    room.b.send({ t: 'game', game: null });
+    return;
+  }
+  const { type, state } = room.game;
+  const spec = GAMES[type];
+  for (const side of ['a', 'b']) {
+    const client = room[side];
+    client.send({ t: 'game', game: type, you: side, state: spec.view(state, side) });
+  }
+}
+
+function handleGame(client, msg) {
+  const room = client.room;
+  if (!room) return;
+
+  const side = room.a === client ? 'a' : 'b';
+  const name = typeof msg.game === 'string' ? msg.game : null;
+  const action = typeof msg.action === 'string' ? msg.action : '';
+
+  // قفل اللعبة
+  if (action === 'end' || name === null) {
+    if (room.game) {
+      room.game = null;
+      sendGame(room);
+    }
+    return;
+  }
+
+  if (!isGame(name)) return;
+  const spec = GAMES[name];
+
+  // بدء لعبة جديدة (أو تبديل اللعبة)
+  if (action === 'start' || !room.game || room.game.type !== name) {
+    if (action !== 'start') return;
+    room.game = { type: name, state: spec.create() };
+    sendGame(room);
+    return;
+  }
+
+  const result = spec.act(room.game.state, side, action, msg);
+  if (result && result.error) {
+    client.send({ t: 'notice', code: 'game_' + result.error });
+    return;
+  }
+  sendGame(room);
+}
+
+/* ------------------------------------------------------------------ */
 /* أوامر العميل                                                        */
 /* ------------------------------------------------------------------ */
 
-function handleMessage(client, raw) {
+function bumpRate(client) {
+  const now = Date.now();
+  client.sentAt = client.sentAt.filter((t) => now - t < 5000);
+  if (client.sentAt.length >= 8) return false;
+  client.sentAt.push(now);
+  return true;
+}
+
+async function handleMessage(client, raw) {
   let msg;
   try {
     msg = JSON.parse(raw);
@@ -394,14 +609,29 @@ function handleMessage(client, raw) {
       const wanted = sanitizeSid(msg.sid);
       const sid = wanted && !sidInUse(wanted) ? wanted : crypto.randomUUID().replace(/-/g, '');
       client.sid = sid;
-      client.send({ t: 'hello', sid });
-      client.send({ t: 'stats', online: clients.size, waiting: queue.length });
+
+      // بلد الاتصال: بنستنى نتيجة اللوكأب (بحد أقصى ~1.2 ثانية) قبل المطابقة
+      // عشان الطرف التاني يشوف العلم من أول لحظة.
+      if (!client.country) {
+        try {
+          client.country = await client.countryPromise;
+        } catch {
+          client.country = null;
+        }
+      }
+      if (!client.conn.open) return;
+
+      client.send({ t: 'hello', sid, stickers: stickerCatalog() });
+      client.send({ t: 'stats', online: clients.size, waiting: countWaiting() });
+
+      // مطابقة أوتوماتيك: مفيش زرار Start
+      enqueue(client);
       break;
     }
 
     case 'start':
-      if (!client.sid) return;
-      startSearch(client);
+      // سايبينها للتوافق: بترجّعك الطابور لو مش فيه
+      enqueue(client);
       break;
 
     case 'cancel':
@@ -421,14 +651,10 @@ function handleMessage(client, raw) {
         client.send({ t: 'notice', code: 'too_long' });
         return;
       }
-
-      const now = Date.now();
-      client.sentAt = client.sentAt.filter((t) => now - t < 5000);
-      if (client.sentAt.length >= 8) {
+      if (!bumpRate(client)) {
         client.send({ t: 'notice', code: 'slow_down' });
         return;
       }
-      client.sentAt.push(now);
 
       const verdict = inspectMessage(text);
       if (!verdict.ok) {
@@ -443,11 +669,32 @@ function handleMessage(client, raw) {
       break;
     }
 
+    case 'sticker': {
+      if (client.status !== 'chatting' || !client.room) return;
+      const sticker = getSticker(msg.id);
+      if (!sticker) return;
+      if (!bumpRate(client)) {
+        client.send({ t: 'notice', code: 'slow_down' });
+        return;
+      }
+      const room = client.room;
+      const other = room.a === client ? room.b : room.a;
+      client.send({ t: 'sticker', id: sticker.id, emoji: sticker.emoji, mine: true });
+      other.send({ t: 'sticker', id: sticker.id, emoji: sticker.emoji, mine: false });
+      break;
+    }
+
+    case 'game':
+      handleGame(client, msg);
+      break;
+
     case 'skip': {
       if (client.room) {
         const room = client.room;
+        const other = room.a === client ? room.b : room.a;
+        if (other.sid && client.sid) skipCooldown.set(pairKey(client.sid, other.sid), Date.now());
         closeRoom(room, client, 'skip');
-        startSearch(client); // اللي عمل Skip بيدور على حد جديد على طول
+        enqueue(client); // اللي عمل Skip بيرجع الطابور على طول
       } else if (client.status === 'waiting') {
         removeFromQueue(client);
         client.status = 'idle';
@@ -465,11 +712,13 @@ function handleMessage(client, raw) {
       if (client.room) {
         const room = client.room;
         const other = room.a === client ? room.b : room.a;
-        if (other.sid && client.sid) blockedPairs.add(pairKey(client.sid, other.sid));
+        if (other.sid && client.sid) {
+          blockedPairs.add(pairKey(client.sid, other.sid));
+          if (blockedPairs.size > 20000) {
+            blockedPairs.delete(blockedPairs.values().next().value);
+          }
+        }
         closeRoom(room, client, 'report');
-        // اللي عمل بلاغ مبيدور على اللي بلغ عنه تاني في نفس الجلسة
-        client.blockedWith = client.blockedWith || new Set();
-        if (other.sid) client.blockedWith.add(other.sid);
       }
       client.send({ t: 'reported', reason });
       client.status = 'idle';
@@ -507,9 +756,16 @@ setInterval(() => {
   broadcastStats();
 }, 30000).unref();
 
-server.listen(PORT, () => {
-  console.log('');
-  console.log('  stranger-chat شغال على: http://localhost:' + PORT);
-  console.log('  اقفل السيرفر بـ Ctrl+C');
-  console.log('');
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log('');
+    console.log('  stranger-chat running on http://localhost:' + PORT);
+    if (DEMO_COUNTRIES.length) {
+      console.log('  demo countries for localhost: ' + DEMO_COUNTRIES.join(', '));
+    }
+    console.log('  press Ctrl+C to stop');
+    console.log('');
+  });
+}
+
+module.exports = { server, lookupCountry, isPrivateIp, clientIp, countryCache };

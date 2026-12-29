@@ -2,7 +2,9 @@
 
 /**
  * اختبار سريع: بيشغّل السيرفر لوحده على بورت 3100، ويتأكد من
- * المطابقة، والرسايل، والفلتر، والـ Skip، والبلاغ.
+ * المطابقة الأوتوماتيك، والرسايل، والفلتر، والـ Skip، والبلاغ،
+ * والألعاب (إكس-أو، أربعة في صف، حجر ورقة مقص، تفضل إيه)، والستيكرز،
+ * وبلد الطرف التاني.
  *
  * التشغيل:  npm test
  */
@@ -13,12 +15,19 @@ const path = require('node:path');
 
 const PORT = 3100;
 const URL = `ws://127.0.0.1:${PORT}`;
+const DEMO_PORT = 3101;
+const DEMO_URL = `ws://127.0.0.1:${DEMO_PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT: String(PORT) },
-  stdio: ['ignore', 'pipe', 'inherit'],
-});
+function startServer(port, env = {}) {
+  return spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port), ...env },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+}
+
+const server = startServer(PORT);
+let demoServer = null;
 
 let passed = 0;
 function ok(label) {
@@ -26,9 +35,9 @@ function ok(label) {
   console.log(`  ✓ ${label}`);
 }
 
-function connect(name) {
+function connect(name, url = URL) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(URL);
+    const ws = new WebSocket(url);
     const client = { name, ws, inbox: [], waiters: [] };
     ws.addEventListener('open', () => resolve(client));
     ws.addEventListener('error', () => reject(new Error(`${name}: socket error`)));
@@ -59,7 +68,14 @@ function waitFor(client, pred, label, ms = 2500) {
 const send = (client, obj) => client.ws.send(JSON.stringify(obj));
 const is = (t) => (m) => m.t === t;
 
-async function run() {
+async function both(a, b, label) {
+  const [ma, mb] = await Promise.all([waitFor(a, is('game'), label), waitFor(b, is('game'), label)]);
+  return { a: ma, b: mb };
+}
+
+/* --------------------------------------------------- الاختبارات الأساسية */
+
+async function runCore() {
   await sleep(700); // استنى السيرفر يقوم
 
   const A = await connect('A');
@@ -144,16 +160,238 @@ async function run() {
   ok('لو الطرف التاني قفل، بيوصل إشعار');
 
   for (const c of [A, B, C]) c.ws.close();
+  await sleep(250);
+}
+
+/* ------------------------------------- المطابقة الأوتوماتيك + البلد */
+
+async function runMatching() {
+  const E = await connect('E');
+  const F = await connect('F');
+  send(E, { t: 'hello', sid: 'eeeeeeeemmmm1111' });
+  const helloE = await waitFor(E, is('hello'), 'hello');
+  assert.ok(Array.isArray(helloE.stickers) && helloE.stickers.length >= 12);
+  assert.ok(helloE.stickers.every((s) => s.id && s.emoji));
+  ok('الستيكرز بتوصل للعميل مع الـ hello');
+
+  send(F, { t: 'hello', sid: 'ffffffffnnnn2222' });
+  await waitFor(F, is('hello'), 'hello');
+
+  // مفيش Start خالص
+  const mE = await waitFor(E, is('matched'), 'auto matched');
+  const mF = await waitFor(F, is('matched'), 'auto matched');
+  ok('مطابقة أوتوماتيك من غير ما حد يدوس Start');
+
+  assert.ok(mE.peer && 'country' in mE.peer);
+  assert.equal(mE.peer.country, null, 'loopback من غير demo: البلد مش معروف');
+  assert.equal(mF.peer.country, null);
+  ok('البلد null لو مش معروف');
+
+  const wire = JSON.stringify([mE, mF, helloE]);
+  assert.ok(!wire.includes('127.0.0.1') && !wire.includes('::1') && !/"(ip|remoteAddress)"/.test(wire));
+  ok('الـ IP مش بيتبعت للعميل خالص');
+
+  // حد لوحده: بيشوف حالة الانتظار بس
+  const lone = await connect('L');
+  send(lone, { t: 'hello', sid: 'llllllllqqqq3333' });
+  await waitFor(lone, is('hello'), 'hello');
+  const wait = await waitFor(lone, is('waiting'), 'waiting');
+  assert.equal(typeof wait.online, 'number');
+  ok('اللي لوحده بيشوف حالة انتظار');
+
+  return { E, F, lone };
+}
+
+/* --------------------------------------------------------------- الألعاب */
+
+async function runGames(E, F) {
+  // ------------------------------------------------ إكس-أو
+  send(E, { t: 'game', game: 'ttt', action: 'start' });
+  const start = await both(E, F, 'ttt start');
+  assert.equal(start.a.game, 'ttt');
+  assert.equal(start.a.state.turn, 'me');
+  assert.equal(start.b.state.turn, 'them');
+  assert.equal(start.a.state.cells.length, 9);
+  ok('إكس-أو: البورد بيفتح للاتنين بنفس الشكل');
+
+  send(F, { t: 'game', game: 'ttt', action: 'move', cell: 4 });
+  assert.equal((await waitFor(F, is('notice'), 'turn')).code, 'game_turn');
+  ok('إكس-أو: مينفعش تلعب دور مش دورك');
+
+  send(E, { t: 'game', game: 'ttt', action: 'move', cell: 0 });
+  const st = await both(E, F, 'ttt move');
+  assert.equal(st.a.state.cells[0], 'me');
+  assert.equal(st.b.state.cells[0], 'them');
+  assert.equal(st.b.state.turn, 'me');
+  ok('إكس-أو: الحركة بتوصل للطرف التاني زي ما هي');
+
+  send(F, { t: 'game', game: 'ttt', action: 'move', cell: 0 });
+  assert.equal((await waitFor(F, is('notice'), 'taken')).code, 'game_taken');
+  ok('إكس-أو: مينفعش تلعب على خانة ماخوذة');
+
+  send(F, { t: 'game', game: 'ttt', action: 'move', cell: 3 });
+  await both(E, F, 'ttt 3');
+  send(E, { t: 'game', game: 'ttt', action: 'move', cell: 1 });
+  await both(E, F, 'ttt 1');
+  send(F, { t: 'game', game: 'ttt', action: 'move', cell: 4 });
+  await both(E, F, 'ttt 4');
+  send(E, { t: 'game', game: 'ttt', action: 'move', cell: 2 });
+  const win = await both(E, F, 'ttt win');
+  assert.equal(win.a.state.winner, 'me');
+  assert.equal(win.b.state.winner, 'them');
+  assert.deepEqual(win.a.state.line, [0, 1, 2]);
+  assert.equal(win.a.state.turn, null);
+  ok('إكس-أو: الفوز بيتحسب في السيرفر والاتنين شايفينه');
+
+  // ------------------------------------------ أربعة في صف
+  send(F, { t: 'game', game: 'c4', action: 'start' });
+  const c4 = await both(E, F, 'c4 start');
+  assert.equal(c4.a.game, 'c4');
+  assert.equal(c4.a.state.cells.length, 42);
+  assert.equal(c4.a.state.turn, 'me');
+  ok('أربعة في صف: البورد 7×6 بيفتح للاتنين');
+
+  send(E, { t: 'game', game: 'c4', action: 'move', col: 3 });
+  const drop = await both(E, F, 'c4 drop');
+  assert.equal(drop.a.state.cells[38], 'me'); // آخر صف في العمود الرابع
+  assert.equal(drop.b.state.cells[38], 'them');
+  ok('أربعة في صف: الحجر بينزل لتحت وبيوصل للطرف التاني');
+
+  send(F, { t: 'game', game: 'c4', action: 'move', col: 99 });
+  assert.equal((await waitFor(F, is('notice'), 'bad col')).code, 'game_bad');
+  ok('أربعة في صف: عمود غلط بيترفض');
+
+  // -------------------------------------------- حجر ورقة مقص
+  send(E, { t: 'game', game: 'rps', action: 'start' });
+  const rps = await both(E, F, 'rps start');
+  assert.equal(rps.a.game, 'rps');
+  assert.equal(rps.a.state.mine, null);
+  ok('حجر ورقة مقص: بتبدأ فاضية');
+
+  send(E, { t: 'game', game: 'rps', action: 'pick', pick: 'rock' });
+  const pick = await both(E, F, 'rps pick');
+  assert.equal(pick.a.state.mine, 'rock');
+  assert.equal(pick.b.state.theirs, null, 'اختيار الخصم لازم يفضل مخفي');
+  assert.equal(pick.b.state.picked.them, true);
+  ok('حجر ورقة مقص: اختيار الخصم مخفي لحد ما الاتنين يختاروا');
+
+  send(F, { t: 'game', game: 'rps', action: 'pick', pick: 'scissors' });
+  const reveal = await both(E, F, 'rps reveal');
+  assert.equal(reveal.a.state.result, 'win');
+  assert.equal(reveal.a.state.theirs, 'scissors');
+  assert.equal(reveal.a.state.score.me, 1);
+  assert.equal(reveal.b.state.result, 'lose');
+  ok('حجر ورقة مقص: النتيجة والنقط بيتحسبوا صح');
+
+  send(E, { t: 'game', game: 'rps', action: 'again' });
+  const again = await both(E, F, 'rps again');
+  assert.equal(again.a.state.mine, null);
+  assert.equal(again.a.state.score.me, 1);
+  ok('حجر ورقة مقص: جولة جديدة بتحافظ على النقط');
+
+  // -------------------------------------------- تفضل إيه
+  send(F, { t: 'game', game: 'wyr', action: 'start' });
+  const wyr = await both(E, F, 'wyr start');
+  assert.equal(wyr.a.game, 'wyr');
+  assert.equal(wyr.a.state.question.length, 2);
+  assert.equal(wyr.a.state.mine, null);
+  ok('تفضل إيه: سؤال جديد للاتنين');
+
+  send(E, { t: 'game', game: 'wyr', action: 'vote', option: 0 });
+  const vote = await both(E, F, 'wyr vote');
+  assert.equal(vote.a.state.mine, 0);
+  assert.equal(vote.a.state.revealed, false);
+  assert.equal(vote.b.state.theirs, null);
+  ok('تفضل إيه: تصويتك مخفي لحد ما الاتنين يصوّتوا');
+
+  send(F, { t: 'game', game: 'wyr', action: 'vote', option: 1 });
+  const voted = await both(E, F, 'wyr reveal');
+  assert.equal(voted.a.state.revealed, true);
+  assert.equal(voted.a.state.theirs, 1);
+  assert.equal(voted.b.state.mine, 1);
+  ok('تفضل إيه: الاختيارات بتتكشف لما الاتنين يصوّتوا');
+
+  send(E, { t: 'game', game: 'wyr', action: 'next' });
+  const next = await both(E, F, 'wyr next');
+  assert.equal(next.a.state.revealed, false);
+  assert.equal(next.a.state.mine, null);
+  ok('تفضل إيه: سؤال جديد بعد التصويت');
+
+  // ------------------------------------------------- الستيكرز
+  send(E, { t: 'sticker', id: 'wave' });
+  const sent = await Promise.all([waitFor(E, is('sticker'), 'sticker'), waitFor(F, is('sticker'), 'sticker')]);
+  assert.equal(sent[0].emoji, '👋');
+  assert.equal(sent[0].mine, true);
+  assert.equal(sent[1].mine, false);
+  ok('الستيكر بيوصل للطرف التاني');
+
+  send(E, { t: 'sticker', id: 'not-a-sticker' });
+  await sleep(250);
+  assert.ok(!E.inbox.some(is('sticker')) && !F.inbox.some(is('sticker')));
+  ok('ستيكر مش في القائمة بيترفض');
+
+  // --------------------------------------------------- قفل اللعبة
+  send(F, { t: 'game', action: 'end' });
+  const end = await both(E, F, 'game end');
+  assert.equal(end.a.game, null);
+  assert.equal(end.b.game, null);
+  ok('قفل اللعبة بيقفلها للاتنين');
+}
+
+/* ------------------------------------------------------------- البلد */
+
+async function runCountry() {
+  demoServer = startServer(DEMO_PORT, { SC_DEMO_COUNTRY: 'EG,BR' });
+  await sleep(800);
+
+  const G = await connect('G', DEMO_URL);
+  const H = await connect('H', DEMO_URL);
+  send(G, { t: 'hello', sid: 'ggggggggoooo1111' });
+  await waitFor(G, is('hello'), 'hello');
+  send(H, { t: 'hello', sid: 'hhhhhhhhpppp2222' });
+  await waitFor(H, is('hello'), 'hello');
+
+  const mG = await waitFor(G, is('matched'), 'matched');
+  const mH = await waitFor(H, is('matched'), 'matched');
+  assert.equal(mG.peer.country, 'BR');
+  assert.equal(mH.peer.country, 'EG');
+  ok('البلد بتوصل للطرف التاني ككود ISO (مش IP)');
+
+  const wire = JSON.stringify([mG, mH]);
+  assert.ok(!wire.includes('127.0.0.1'));
+  assert.ok(!/"(ip|address)"/.test(wire));
+  ok('مفيش أي IP جوه رسالة المطابقة');
+
+  G.ws.close();
+  H.ws.close();
+  await sleep(100);
+  demoServer.kill();
+  demoServer = null;
+}
+
+/* ---------------------------------------------------------------- التشغيل */
+
+async function main() {
+  await runCore();
+  const { E, F, lone } = await runMatching();
+  await runGames(E, F);
+  E.ws.close();
+  F.ws.close();
+  lone.ws.close();
+  await sleep(200);
+  await runCountry();
   console.log(`\n  كل الاختبارات نجحت (${passed})\n`);
 }
 
-run()
+main()
   .then(() => {
     server.kill();
+    if (demoServer) demoServer.kill();
     process.exit(0);
   })
   .catch((err) => {
     console.error('\n  فشل الاختبار:', err.message, '\n');
     server.kill();
+    if (demoServer) demoServer.kill();
     process.exit(1);
   });

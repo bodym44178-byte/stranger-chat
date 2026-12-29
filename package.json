@@ -1,8 +1,8 @@
 {
   "name": "stranger-chat",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "دردشة عشوائية مع غرباء — نموذج أولي بسيط بدون قاعدة بيانات",
+  "description": "دردشة عشوائية مع غرباء — مطابقة أوتوماتيك، ألعاب، ستيكرز، وبلد الطرف التاني. بدون قاعدة بيانات.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

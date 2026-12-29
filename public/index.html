@@ -4,113 +4,151 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Stranger — talk to someone new</title>
-<meta name="description" content="A one-to-one anonymous chat with a random person who is online right now. No accounts, no profiles, nothing saved.">
-<meta name="color-scheme" content="dark">
+<meta name="description" content="A private one-to-one chat with a random person who is online right now. Play games, send stickers. No accounts, no profiles, nothing saved.">
+<meta name="theme-color" content="#f4faf7">
+<meta name="color-scheme" content="light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div class="backdrop" aria-hidden="true">
-  <span class="glow glow-a"></span>
-  <span class="glow glow-b"></span>
-  <span class="grain"></span>
+<div class="bg" aria-hidden="true">
+  <span class="blob blob-a"></span>
+  <span class="blob blob-b"></span>
+  <span class="dots"></span>
 </div>
 
 <header class="topbar">
   <div class="brand">
     <span class="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H10l-4.2 3.2A1 1 0 0 1 4 18.4V6.5Z"/>
       </svg>
     </span>
     <span class="brand-name">Stranger</span>
   </div>
   <div class="topbar-right">
-    <span class="online" id="online" title="People connected right now">
-      <span class="online-dot" aria-hidden="true"></span>
+    <span class="live" id="online" title="People connected right now">
+      <span class="live-dot" aria-hidden="true"></span>
       <span id="online-text">connecting…</span>
     </span>
   </div>
 </header>
 
 <main class="stage">
-  <section class="card" id="card" data-state="idle">
+  <section class="card" id="card" data-state="waiting">
 
-    <!-- ---------------------------------------------------------- idle -->
-    <div class="pane pane-idle" id="pane-idle">
-      <p class="eyebrow">Anonymous · Real-time · One to one</p>
-      <h1>Talk to a stranger.</h1>
-      <p class="lede">
-        Press start and you'll be paired with someone who is online right now.
-        One conversation at a time. No accounts, no profiles, nothing kept.
-      </p>
+    <!-- ------------------------------------------------- hero / waiting -->
+    <div class="pane pane-hero" id="pane-hero">
+      <div class="hero-top">
+        <span class="pill" id="hero-pill"><span class="pill-dot" aria-hidden="true"></span><span id="hero-status">Connecting you now…</span></span>
+        <h1>Talk to someone <span class="hl">new</span> right now.</h1>
+        <p class="lede">
+          No account, no profile. The moment another person opens this page you're
+          in a private one-to-one chat with them.
+        </p>
+      </div>
 
-      <button class="btn btn-primary btn-lg" id="start">Start chatting</button>
-      <p class="banner" id="banner" hidden></p>
+      <div class="waiting" id="waiting">
+        <div class="radar" aria-hidden="true">
+          <span class="ring ring-1"></span>
+          <span class="ring ring-2"></span>
+          <span class="ring ring-3"></span>
+          <span class="radar-core">🌍</span>
+        </div>
+        <div class="waiting-text">
+          <strong id="waiting-title">Waiting for someone to arrive…</strong>
+          <span id="waiting-sub">You'll be connected automatically.</span>
+        </div>
+        <span class="elapsed" id="elapsed">0:00</span>
+      </div>
 
-      <ul class="points">
+      <button class="btn btn-ghost btn-sm btn-find" id="retry" type="button">Find someone</button>
+
+      <ul class="features">
         <li>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z"/></svg>
-          <span><strong>Instant match</strong>Paired the moment someone else is free.</span>
+          <span class="feat-ico" aria-hidden="true">🎯</span>
+          <div>
+            <strong>Play while you chat</strong>
+            <span>Tic-tac-toe, four in a row, rock paper scissors, would you rather.</span>
+          </div>
         </li>
         <li>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.9 7.7 7 9 4.1-1.3 7-4.8 7-9V6l-7-3Z"/></svg>
-          <span><strong>You stay in control</strong>Skip or report whenever you want.</span>
+          <span class="feat-ico" aria-hidden="true">😍</span>
+          <div>
+            <strong>Stickers</strong>
+            <span>Big emoji stickers, one tap.</span>
+          </div>
         </li>
         <li>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
-          <span><strong>Nothing stored</strong>Messages live only while you're chatting.</span>
+          <span class="feat-ico" aria-hidden="true">🛡️</span>
+          <div>
+            <strong>Nothing saved</strong>
+            <span>No accounts. Messages are gone when the chat ends.</span>
+          </div>
         </li>
       </ul>
     </div>
 
-    <!-- ------------------------------------------------------- waiting -->
-    <div class="pane pane-waiting" id="pane-waiting" hidden>
-      <div class="radar" aria-hidden="true">
-        <span class="ring ring-1"></span>
-        <span class="ring ring-2"></span>
-        <span class="ring ring-3"></span>
-        <span class="radar-core"></span>
-      </div>
-      <h2>Looking for someone…</h2>
-      <p class="lede small">You'll be connected as soon as another person is free.</p>
-      <p class="elapsed" id="elapsed">0:00</p>
-      <button class="btn btn-ghost" id="cancel">Cancel</button>
-    </div>
-
-    <!-- ---------------------------------------------------------- chat -->
+    <!-- ------------------------------------------------------------ chat -->
     <div class="pane pane-chat" id="pane-chat" hidden>
       <div class="chat-head">
         <div class="peer">
-          <span class="avatar" aria-hidden="true">?</span>
+          <span class="flag" id="peer-flag" aria-hidden="true">🌍</span>
           <div class="peer-text">
-            <strong>Stranger</strong>
-            <span class="peer-status"><i class="dot" aria-hidden="true"></i>Connected</span>
+            <strong id="peer-country">Stranger</strong>
+            <span class="peer-sub"><i class="dot" aria-hidden="true"></i>Anonymous · connected</span>
           </div>
         </div>
         <div class="chat-actions">
-          <button class="btn btn-ghost btn-sm" id="report">Report</button>
-          <button class="btn btn-ghost btn-sm" id="skip">Skip</button>
+          <button class="btn btn-soft btn-sm" id="report" type="button">Report</button>
+          <button class="btn btn-ghost btn-sm" id="skip" type="button">Skip</button>
         </div>
+      </div>
+
+      <div class="game-bar" id="game-bar">
+        <button class="game-chip" data-game="ttt" type="button"><span aria-hidden="true">🎯</span>Tic-tac-toe</button>
+        <button class="game-chip" data-game="c4" type="button"><span aria-hidden="true">🔴</span>Four in a row</button>
+        <button class="game-chip" data-game="rps" type="button"><span aria-hidden="true">✊</span>Rock paper scissors</button>
+        <button class="game-chip" data-game="wyr" type="button"><span aria-hidden="true">🤔</span>Would you rather</button>
+      </div>
+
+      <div class="game-panel" id="game-panel" hidden>
+        <div class="game-head">
+          <strong id="game-title">Tic-tac-toe</strong>
+          <span class="game-status" id="game-status"></span>
+          <button class="icon-btn" id="game-close" type="button" aria-label="Close the game">×</button>
+        </div>
+        <div class="game-body" id="game-body"></div>
       </div>
 
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
 
-      <div class="composer">
-        <textarea id="input" rows="1" maxlength="500" placeholder="Say something…" aria-label="Message"></textarea>
-        <button class="btn btn-primary btn-send" id="send">Send</button>
+      <div class="sticker-pop" id="sticker-pop" hidden>
+        <div class="sticker-head">
+          <strong>Stickers</strong>
+          <button class="icon-btn" id="sticker-close" type="button" aria-label="Close stickers">×</button>
+        </div>
+        <div class="sticker-grid" id="sticker-grid"></div>
       </div>
-      <p class="composer-note" id="composer-note">
-        Phone numbers, emails and links are blocked automatically.
-      </p>
+
+      <div class="composer">
+        <button class="icon-btn sticker-btn" id="sticker-btn" type="button" aria-label="Stickers" aria-expanded="false">😊</button>
+        <textarea id="input" rows="1" maxlength="500" placeholder="Say something…" aria-label="Message"></textarea>
+        <button class="send-btn" id="send" type="button" aria-label="Send">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 19V5M6 11l6-6 6 6"/>
+          </svg>
+        </button>
+      </div>
+      <p class="note" id="note">Phone numbers, emails and links are blocked automatically.</p>
     </div>
   </section>
 
-  <p class="footnote">One conversation per person · No accounts · Messages are not saved</p>
+  <p class="footnote">One conversation per person · No accounts · Messages are never stored</p>
 </main>
 
-<!-- ------------------------------------------------------------- modal -->
+<!-- --------------------------------------------------------------- modal -->
 <div class="overlay" id="overlay" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <h2 id="modal-title">Report this person?</h2>
@@ -124,8 +162,8 @@
       <button class="chip" type="button" role="radio" aria-checked="false" data-reason="other">Something else</button>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-ghost" id="cancel-report">Cancel</button>
-      <button class="btn btn-danger" id="confirm-report">Report &amp; leave</button>
+      <button class="btn btn-ghost" id="cancel-report" type="button">Cancel</button>
+      <button class="btn btn-danger" id="confirm-report" type="button">Report &amp; leave</button>
     </div>
   </div>
 </div>
