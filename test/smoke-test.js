@@ -454,6 +454,110 @@ async function runGames(E, F) {
   assert.equal(sharedState.a.state.shared, true);
   ok('قصة إيموجي: القصة بتتبعت للشات كرسالة');
 
+  // -------------------------------------------- نقط وخطوط
+  const dots = await inviteGame(E, F, 'dots');
+  assert.equal(dots.a.game, 'dots');
+  assert.equal(dots.a.state.h.length, 20);
+  assert.equal(dots.a.state.v.length, 20);
+  assert.equal(dots.a.state.boxes.length, 16);
+  assert.equal(dots.a.state.turn, 'me');
+  ok('نقط وخطوط: البورد 5×5 بيفتح للاتنين');
+
+  send(F, { t: 'game', game: 'dots', action: 'line', kind: 'h', index: 0 });
+  assert.equal((await waitFor(F, is('notice'), 'dots turn')).code, 'game_turn');
+  ok('نقط وخطوط: مينفعش ترسم في دور مش دورك');
+
+  send(E, { t: 'game', game: 'dots', action: 'line', kind: 'h', index: 0 });
+  await both(E, F, 'dots h0');
+  send(F, { t: 'game', game: 'dots', action: 'line', kind: 'v', index: 0 });
+  await both(E, F, 'dots v0');
+  send(E, { t: 'game', game: 'dots', action: 'line', kind: 'h', index: 4 });
+  await both(E, F, 'dots h4');
+  send(F, { t: 'game', game: 'dots', action: 'line', kind: 'h', index: 0 });
+  assert.equal((await waitFor(F, is('notice'), 'dots taken')).code, 'game_taken');
+  ok('نقط وخطوط: الخط اللي اترسم ميتكررش');
+
+  send(F, { t: 'game', game: 'dots', action: 'line', kind: 'v', index: 1 });
+  const box = await both(E, F, 'dots box');
+  assert.equal(box.b.state.boxes[0], 'me');
+  assert.equal(box.b.state.score.me, 1);
+  assert.equal(box.a.state.boxes[0], 'them');
+  assert.equal(box.b.state.turn, 'me', 'اللي قفل المربع بيكمل دور تاني');
+  ok('نقط وخطوط: قفل المربع بياخد النقطة ويدّي دور تاني');
+
+  // -------------------------------------------- معركة البحر
+  const battle = await inviteGame(E, F, 'battle');
+  assert.equal(battle.a.game, 'battle');
+  assert.equal(battle.a.state.mine.length, 7);
+  assert.equal(battle.a.state.left, 7);
+  assert.equal(battle.b.state.left, 7);
+  assert.ok(battle.a.state.fired && Object.keys(battle.a.state.fired).length === 0);
+  ok('معركة البحر: 7 خلايا سفن لكل واحد وكل واحد شايف أسطوله بس');
+
+  // F يشوف سفنه هو؛ E يضرب عليها كلها
+  const enemyShips = battle.b.state.mine;
+  let shotState = null;
+  for (const cell of enemyShips) {
+    send(E, { t: 'game', game: 'battle', action: 'fire', cell });
+    shotState = await both(E, F, 'battle fire ' + cell);
+  }
+  assert.equal(shotState.a.state.done, true);
+  assert.equal(shotState.a.state.winner, 'me');
+  assert.equal(shotState.a.state.left, 0);
+  assert.equal(shotState.a.score.me, 1);
+  ok('معركة البحر: الإصابة بتدّي دور تاني والفوز لما كل السفن تغرق');
+
+  send(F, { t: 'game', game: 'battle', action: 'fire', cell: 0 });
+  assert.equal((await waitFor(F, is('notice'), 'battle over')).code, 'game_over');
+  ok('معركة البحر: مفيش ضرب بعد نهاية الجولة');
+
+  // -------------------------------------------- لاقي الأزواج
+  const pairs = await inviteGame(E, F, 'pairs');
+  assert.equal(pairs.a.game, 'pairs');
+  assert.equal(pairs.a.state.cards.length, 16);
+  assert.equal(pairs.a.state.total, 8);
+  assert.ok(pairs.a.state.cards.every((c) => c.sym === null), 'الكروت كلها مقلوبة');
+  ok('لاقي الأزواج: 16 كارت مقلوب');
+
+  send(E, { t: 'game', game: 'pairs', action: 'flip', index: 0 });
+  const one = await both(E, F, 'pairs flip 1');
+  assert.ok(one.a.state.cards[0].sym, 'الكارت اللي اتقلب بيتشاف');
+  assert.equal(one.a.state.turn, 'me', 'الدور لسه معايا لحد ما أقلب التاني');
+  ok('لاقي الأزواج: أول كارت بيتقلب والدور بيفضل معاك');
+
+  send(E, { t: 'game', game: 'pairs', action: 'flip', index: 1 });
+  const two = await both(E, F, 'pairs flip 2');
+  assert.ok(two.a.state.last, 'الزوج الأخير معروف');
+  if (two.a.state.last.match) {
+    assert.equal(two.a.state.score.me, 1);
+    assert.equal(two.a.state.turn, 'me', 'الزوج الصح بيدّي دور تاني');
+  } else {
+    assert.equal(two.a.state.score.me, 0);
+    assert.equal(two.a.state.turn, 'them', 'الغلط بيودّي الدور للخصم');
+  }
+  assert.ok(two.a.state.cards[0].sym && two.a.state.cards[1].sym, 'الاتنين فضلوا مكشوفين شوية');
+  ok('لاقي الأزواج: الزوج الصح بياخد النقطة والغلط بيودّي الدور');
+
+  // -------------------------------------------- صيد الأرقام
+  const hunt = await inviteGame(E, F, 'hunt');
+  assert.equal(hunt.a.game, 'hunt');
+  assert.equal(hunt.a.state.cells.length, 25);
+  assert.ok(hunt.a.state.target >= 1 && hunt.a.state.target <= 25);
+  assert.equal(hunt.a.state.left, 25);
+  ok('صيد الأرقام: 25 خانة ورقم مطلوب');
+
+  send(E, { t: 'game', game: 'hunt', action: 'pick', index: 7 });
+  const pickOne = await both(E, F, 'hunt pick');
+  assert.ok(pickOne.a.state.cells[7].n >= 1);
+  assert.equal(pickOne.a.state.left, 24);
+  assert.ok(pickOne.a.state.target >= 1 && pickOne.a.state.target <= 25);
+  ok('صيد الأرقام: الخانة بتتكشف والرقم المطلوب بيتغير');
+
+  const sameCell = pickOne.a.state.turn === 'me' ? E : F;
+  send(sameCell, { t: 'game', game: 'hunt', action: 'pick', index: 7 });
+  assert.equal((await waitFor(sameCell, is('notice'), 'hunt taken')).code, 'game_taken');
+  ok('صيد الأرقام: خانة مكشوفة ميتعادش اختيارها');
+
   // ------------------------------------------------- الستيكرز
   send(E, { t: 'sticker', id: 'wave' });
   const sent = await Promise.all([waitFor(E, is('sticker'), 'sticker'), waitFor(F, is('sticker'), 'sticker')]);

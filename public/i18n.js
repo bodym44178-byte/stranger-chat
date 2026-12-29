@@ -434,6 +434,24 @@
     'Play': 'العب',
   });
 
+  /* -------------------------------------------------- board games (new) */
+  Object.assign(AR, {
+    'Dots and boxes': 'نقط وخطوط',
+    'Sea battle': 'معركة البحر',
+    'Find the pairs': 'لاقي الأزواج',
+    'Number hunt': 'صيد الأرقام',
+    'Your turn — draw a line': 'دورك — ارسم خط',
+    'Your shot': 'ضربتك',
+    'Their shot': 'ضربته',
+    'Flip two cards': 'اقلب كارتين',
+    'Your pick': 'اختيارك',
+    'Their pick': 'اختياره',
+    'Your fleet': 'أسطولك',
+    'You won 🎉': 'انت كسبت 🎉',
+    'You sank them 🎉': 'غرّقتهم 🎉',
+    'They sank you': 'غرّقوك',
+  });
+
   /* Strings with numbers or names inside: matched by shape, not exactly. */
   const RULES = [
     [/^(\d+) online$/, (m, n) => `${n} متصلين`],
@@ -456,6 +474,13 @@
     [/^(\d+) chats?$/, (m, a) => `${a} شات`],
     [/^You both like (.+)\.$/, (m, list) => `انتوا الاتنين بتحبوا ${list}.`],
     [/^(\d+) of (\d+)$/, (m, a, b) => `${a} من ${b}`],
+    [/^(\d+) of (\d+) pairs$/, (m, a, b) => `${a} من ${b} أزواج`],
+    [/^Find (\d+)$/, (m, n) => `هات ${n}`],
+    [/^(\d+) left$/, (m, n) => `فاضل ${n}`],
+    [/^Their sea · (\d+) left$/, (m, n) => `بحرهم · فاضل ${n}`],
+    [/^Boxes: you (\d+) — them (\d+)$/, (m, a, b) => `المربعات: انت ${a} — هو ${b}`],
+    [/^Found: you (\d+) — them (\d+)$/, (m, a, b) => `لقيت: انت ${a} — هو ${b}`],
+    [/^Round (\d+) · you (\d+) — them (\d+)$/, (m, r, a, b) => `الجولة ${r} · انت ${a} — هو ${b}`],
   ];
 
   const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];

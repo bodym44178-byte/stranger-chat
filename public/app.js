@@ -179,6 +179,10 @@ const GAME_TITLES = {
   truths: 'Two truths and a lie',
   q20: '20 questions',
   emoji: 'Emoji story',
+  dots: 'Dots and boxes',
+  battle: 'Sea battle',
+  pairs: 'Find the pairs',
+  hunt: 'Number hunt',
 };
 
 const RPS_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
@@ -1418,7 +1422,8 @@ function renderGame(msg) {
   const typed = gameInputState();
   el.gameBody.replaceChildren(...buildGame(msg.game, msg.state));
   restoreGameInputs(typed);
-  el.gameBody.scrollTop = el.gameBody.scrollHeight;
+  // الألعاب اللي بتبني سجل (قصة/أسئلة) بتنزل لآخر حاجة؛ البوردات لأ
+  if (msg.game === 'emoji' || msg.game === 'q20') el.gameBody.scrollTop = el.gameBody.scrollHeight;
   scrollDown();
 }
 
@@ -1460,6 +1465,22 @@ function statusLine(type, s) {
     if (s.done) return 'Story complete';
     return s.turn === 'me' ? 'Your turn' : 'Their turn';
   }
+  if (type === 'dots') {
+    if (s.done) return s.winner === 'draw' ? 'It’s a draw' : s.winner === 'me' ? 'You won 🎉' : 'They won';
+    return s.turn === 'me' ? 'Your turn — draw a line' : 'Their turn';
+  }
+  if (type === 'battle') {
+    if (s.done) return s.winner === 'me' ? 'You sank them 🎉' : 'They sank you';
+    return s.turn === 'me' ? 'Your shot' : 'Their shot';
+  }
+  if (type === 'pairs') {
+    if (s.done) return s.winner === 'draw' ? 'It’s a draw' : s.winner === 'me' ? 'You won 🎉' : 'They won';
+    return s.turn === 'me' ? 'Flip two cards' : 'Their turn';
+  }
+  if (type === 'hunt') {
+    if (s.done) return s.winner === 'draw' ? 'It’s a draw' : s.winner === 'me' ? 'You won 🎉' : 'They won';
+    return s.turn === 'me' ? 'Your pick' : 'Their pick';
+  }
   return '';
 }
 
@@ -1472,6 +1493,10 @@ function buildGame(type, s) {
   if (type === 'truths') return buildTruths(s);
   if (type === 'q20') return buildQ20(s);
   if (type === 'emoji') return buildEmoji(s);
+  if (type === 'dots') return buildDots(s);
+  if (type === 'battle') return buildBattle(s);
+  if (type === 'pairs') return buildPairs(s);
+  if (type === 'hunt') return buildHunt(s);
   return [];
 }
 
@@ -1838,6 +1863,164 @@ function buildEmoji(s) {
 
   return parts;
 }
+/* ------------------------------------------------- نقط وخطوط */
+
+const NS = 'http://www.w3.org/2000/svg';
+
+function dotsEdge(owner, x1, y1, x2, y2, canPick, payload) {
+  const line = document.createElementNS(NS, 'line');
+  line.setAttribute('x1', x1);
+  line.setAttribute('y1', y1);
+  line.setAttribute('x2', x2);
+  line.setAttribute('y2', y2);
+  line.setAttribute('class', 'dots-line' + (owner ? ' on ' + owner : ''));
+  if (!owner && canPick) {
+    line.classList.add('pick');
+    line.addEventListener('click', () => gameAction('line', payload));
+  }
+  return line;
+}
+
+function buildDots(s) {
+  const cell = 58;
+  const pad = 20;
+  const w = pad * 2 + (s.cols - 1) * cell;
+  const h = pad * 2 + (s.rows - 1) * cell;
+  const board = document.createElementNS(NS, 'svg');
+  board.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  board.setAttribute('class', 'dots-board');
+  board.setAttribute('aria-label', 'Dots and boxes board');
+
+  const myTurn = s.turn === 'me' && !s.done;
+  const C = s.cols - 1;
+
+  for (let r = 0; r < s.rows - 1; r++) {
+    for (let c = 0; c < C; c++) {
+      const owner = s.boxes[r * C + c];
+      if (!owner) continue;
+      const rect = document.createElementNS(NS, 'rect');
+      rect.setAttribute('x', pad + c * cell + 4);
+      rect.setAttribute('y', pad + r * cell + 4);
+      rect.setAttribute('width', cell - 8);
+      rect.setAttribute('height', cell - 8);
+      rect.setAttribute('rx', 8);
+      rect.setAttribute('class', 'dots-box ' + owner);
+      board.append(rect);
+    }
+  }
+
+  for (let r = 0; r < s.rows; r++) {
+    for (let c = 0; c < C; c++) {
+      const i = r * C + c;
+      board.append(dotsEdge(s.h[i], pad + c * cell, pad + r * cell, pad + (c + 1) * cell, pad + r * cell,
+        myTurn, { kind: 'h', index: i }));
+    }
+  }
+
+  for (let r = 0; r < s.rows - 1; r++) {
+    for (let c = 0; c < s.cols; c++) {
+      const i = r * s.cols + c;
+      board.append(dotsEdge(s.v[i], pad + c * cell, pad + r * cell, pad + c * cell, pad + (r + 1) * cell,
+        myTurn, { kind: 'v', index: i }));
+    }
+  }
+
+  for (let r = 0; r < s.rows; r++) {
+    for (let c = 0; c < s.cols; c++) {
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', pad + c * cell);
+      dot.setAttribute('cy', pad + r * cell);
+      dot.setAttribute('r', 4);
+      dot.setAttribute('class', 'dots-dot');
+      board.append(dot);
+    }
+  }
+
+  const parts = [board, node('div', 'rps-score', `Boxes: you ${s.score.me} — them ${s.score.them}`)];
+  if (s.done) parts.push(actionButton('Rematch', 'rematch'));
+  return parts;
+}
+
+/* -------------------------------------------------- معركة البحر */
+
+function buildBattle(s) {
+  const row = node('div', 'battle-row');
+
+  const mineWrap = node('div', 'battle-wrap');
+  mineWrap.append(node('span', 'battle-label', 'Your fleet'));
+  const mine = node('div', 'battle-grid mine');
+  for (let i = 0; i < s.size * s.size; i++) {
+    const ship = s.mine.includes(i);
+    const shot = s.incoming[i];
+    const cell = node('div', 'battle-cell' + (ship ? ' ship' : '') + (shot ? ' ' + shot : ''),
+      shot === 'hit' ? '✕' : shot === 'miss' ? '·' : '');
+    mine.append(cell);
+  }
+  mineWrap.append(mine);
+
+  const theirsWrap = node('div', 'battle-wrap');
+  theirsWrap.append(node('span', 'battle-label', `Their sea · ${s.left} left`));
+  const grid = node('div', 'battle-grid');
+  for (let i = 0; i < s.size * s.size; i++) {
+    const state = s.fired[i];
+    const b = node('button', 'battle-cell' + (state ? ' ' + state : ''), state === 'hit' ? '✕' : state === 'miss' ? '·' : '');
+    b.type = 'button';
+    b.disabled = Boolean(state) || s.done || s.turn !== 'me';
+    b.setAttribute('aria-label', `Cell ${i + 1}${state ? ', ' + state : ''}`);
+    b.addEventListener('click', () => gameAction('fire', { cell: i }));
+    grid.append(b);
+  }
+  theirsWrap.append(grid);
+  row.append(mineWrap, theirsWrap);
+
+  const parts = [row];
+  if (s.done) parts.push(actionButton('Rematch', 'rematch'));
+  return parts;
+}
+
+/* ------------------------------------------------ لاقي الأزواج */
+
+function buildPairs(s) {
+  const grid = node('div', 'pairs-grid');
+  s.cards.forEach((card, i) => {
+    const cls = 'pair-card' + (card.sym ? ' up' : '')
+      + (card.mine ? ' mine' : '') + (card.them ? ' them' : '') + (card.last ? ' last' : '');
+    const b = node('button', cls, card.sym || '');
+    b.type = 'button';
+    b.disabled = Boolean(card.sym) || s.done || s.turn !== 'me';
+    b.setAttribute('aria-label', card.sym ? 'Card, face up' : 'Hidden card');
+    b.addEventListener('click', () => gameAction('flip', { index: i }));
+    grid.append(b);
+  });
+
+  const parts = [grid, node('div', 'rps-score', `${s.found} of ${s.total} pairs`)];
+  if (s.done) parts.push(actionButton('Rematch', 'rematch'));
+  return parts;
+}
+
+/* ------------------------------------------------- صيد الأرقام */
+
+function buildHunt(s) {
+  const head = node('div', 'q20-head');
+  head.append(node('span', 'wyr-q', `Find ${s.target}`));
+  head.append(node('span', 'q20-left', `${s.left} left`));
+
+  const grid = node('div', 'hunt-grid');
+  s.cells.forEach((cell, i) => {
+    const cls = 'hunt-cell' + (cell.n ? ' open' : '') + (cell.mine ? ' mine' : '') + (cell.them ? ' them' : '');
+    const b = node('button', cls, cell.n ? String(cell.n) : '');
+    b.type = 'button';
+    b.disabled = Boolean(cell.n) || s.done || s.turn !== 'me';
+    b.setAttribute('aria-label', cell.n ? `Number ${cell.n}` : 'Hidden number');
+    b.addEventListener('click', () => gameAction('pick', { index: i }));
+    grid.append(b);
+  });
+
+  const parts = [head, grid, node('div', 'rps-score', `Found: you ${s.score.me} — them ${s.score.them}`)];
+  if (s.done) parts.push(actionButton('Rematch', 'rematch'));
+  return parts;
+}
+
 /* ---------------------------------------------------------------- photos */
 
 const MAX_PHOTO_EDGE = 1280;

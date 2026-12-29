@@ -755,6 +755,10 @@ const ROUND_WINNER = {
   truths: (s) => s.winner,
   q20: (s) => s.winner,
   emoji: () => null,
+  dots: (s) => s.winner,
+  battle: (s) => s.winner,
+  pairs: (s) => s.winner,
+  hunt: (s) => s.winner,
 };
 
 function handleGame(client, msg) {
