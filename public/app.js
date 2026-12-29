@@ -75,9 +75,10 @@ const el = {
   stickerBtn: $('sticker-btn'),
   imgBtn: $('img-btn'),
   imgInput: $('img-input'),
-  photoChip: $('photo-chip'),
   skipInline: $('skip-inline'),
   gamesBtn: $('games-btn'),
+  gamesBtnWide: $('games-btn-wide'),
+  gameSheetClose: $('game-sheet-close'),
   stickerClose: $('sticker-close'),
 
   input: $('input'),
@@ -153,6 +154,10 @@ const GAME_TITLES = {
   c4: 'Four in a row',
   rps: 'Rock paper scissors',
   wyr: 'Would you rather',
+  tot: 'This or that',
+  truths: 'Two truths and a lie',
+  q20: '20 questions',
+  emoji: 'Emoji story',
 };
 
 const RPS_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
@@ -794,6 +799,14 @@ function noticeText(code) {
     case 'game_already': return 'You already went.';
     case 'game_invite_pending': return 'An invite is already waiting for them.';
     case 'game_abandoned': return 'That game was left for too long, so it closed.';
+    case 'game_fill': return 'Fill that in first.';
+    case 'game_same': return 'Make the three lines different.';
+    case 'game_long': return 'That is a bit too long.';
+    case 'game_contact': return 'No phone numbers or emails in the game.';
+    case 'game_link': return 'No links in the game.';
+    case 'game_profanity': return 'Keep it clean.';
+    case 'game_wait': return 'Wait for their move first.';
+    case 'game_bad': return 'That did not go through.';
     case 'image_slow': return 'One photo at a time — give it a few seconds.';
     case 'image_limit': return 'That is enough photos for this chat.';
     default: return 'That didn’t go through.';
@@ -1242,8 +1255,8 @@ el.iceBtn.addEventListener('click', () => {
 /* ----------------------------------------------------------------- games */
 
 function setChips(active) {
-  for (const chip of el.gameBar.querySelectorAll('.game-chip')) {
-    chip.setAttribute('aria-pressed', String(chip.dataset.game === active));
+  for (const card of el.gameBar.querySelectorAll('.game-card')) {
+    card.setAttribute('aria-pressed', String(card.dataset.game === active));
   }
 }
 
@@ -1297,6 +1310,26 @@ function renderInvite(msg) {
   scrollDown();
 }
 
+/** بنحفظ اللي مكتوب في خانات اللعبة قبل إعادة الرسم، عشان الكتابة متضيعش. */
+function gameInputState() {
+  const state = {};
+  for (const input of el.gameBody.querySelectorAll('input, textarea')) {
+    const key = input.dataset.k;
+    if (!key) continue;
+    state[key] = input.type === 'radio' || input.type === 'checkbox' ? input.checked : input.value;
+  }
+  return state;
+}
+
+function restoreGameInputs(state) {
+  for (const input of el.gameBody.querySelectorAll('input, textarea')) {
+    const key = input.dataset.k;
+    if (!key || state[key] === undefined) continue;
+    if (input.type === 'radio' || input.type === 'checkbox') input.checked = Boolean(state[key]);
+    else input.value = state[key];
+  }
+}
+
 function renderGame(msg) {
   if (!msg.game) {
     el.gamePanel.hidden = true;
@@ -1328,12 +1361,19 @@ function renderGame(msg) {
   gameView = msg.state;
   el.gamePanel.hidden = false;
   el.gameTitle.textContent = GAME_TITLES[msg.game] || 'Game';
-  const score = msg.score ? `You ${msg.score.me} — ${msg.score.them} Them` : '';
-  const round = msg.round ? `Round ${msg.round}` : '';
+  // النقط والجولة بيظهروا بس لما يبقى فيهم حاجة تستاهل
+  const total = msg.score ? msg.score.me + msg.score.them : 0;
+  const score = total > 0 ? `You ${msg.score.me} — ${msg.score.them} Them` : '';
+  const round = msg.round > 1 ? `Round ${msg.round}` : '';
+  if (/^Invite sent/.test(el.note.textContent)) setNote(NOTE_DEFAULT, false);
   const line = statusLine(msg.game, msg.state);
   el.gameStatus.textContent = [line, score, round].filter(Boolean).join(' · ');
   setChips(msg.game);
+
+  const typed = gameInputState();
   el.gameBody.replaceChildren(...buildGame(msg.game, msg.state));
+  restoreGameInputs(typed);
+  el.gameBody.scrollTop = el.gameBody.scrollHeight;
   scrollDown();
 }
 
@@ -1352,11 +1392,28 @@ function statusLine(type, s) {
     if (s.picked.them) return 'They picked — your turn';
     return 'Pick one';
   }
-  if (type === 'wyr') {
+  if (type === 'wyr' || type === 'tot') {
     if (s.revealed) return s.mine === s.theirs ? 'Same answer!' : 'Different answers';
     if (s.mine !== null) return 'Waiting for them…';
     if (s.picked.them) return 'They picked — your turn';
     return 'Pick one';
+  }
+  if (type === 'truths') {
+    if (s.winner === 'me') return 'You won this round 🎉';
+    if (s.winner === 'them') return 'They won this round';
+    if (s.phase === 'write') return s.role === 'set' ? 'Your turn — write three' : 'They are writing';
+    if (s.phase === 'guess') return s.role === 'guess' ? 'Pick the lie' : 'They are guessing';
+    return '';
+  }
+  if (type === 'q20') {
+    if (s.winner === 'me') return 'You won this round 🎉';
+    if (s.winner === 'them') return 'They won this round';
+    if (s.role === 'think') return s.waiting ? 'Answer their question' : 'Waiting for a question';
+    return s.waiting ? 'Waiting for their answer' : 'Your question';
+  }
+  if (type === 'emoji') {
+    if (s.done) return 'Story complete';
+    return s.turn === 'me' ? 'Your turn' : 'Their turn';
   }
   return '';
 }
@@ -1365,7 +1422,11 @@ function buildGame(type, s) {
   if (type === 'ttt') return withNewGame([buildTtt(s)], s);
   if (type === 'c4') return withNewGame([buildC4(s)], s);
   if (type === 'rps') return buildRps(s);
-  if (type === 'wyr') return buildWyr(s);
+  if (type === 'wyr') return buildPair(s, 'Would you rather…');
+  if (type === 'tot') return buildPair(s, 'This or that?');
+  if (type === 'truths') return buildTruths(s);
+  if (type === 'q20') return buildQ20(s);
+  if (type === 'emoji') return buildEmoji(s);
   return [];
 }
 
@@ -1448,8 +1509,10 @@ function buildRps(s) {
   return parts;
 }
 
-function buildWyr(s) {
-  const parts = [node('div', 'wyr-q', 'Would you rather…')];
+/* ألعاب الكلام: تفضل إيه / هذا ولا ده — نفس الشكل، سؤالين واختيار */
+
+function buildPair(s, prompt) {
+  const parts = [node('div', 'wyr-q', prompt)];
   const opts = node('div', 'wyr-opts');
 
   s.question.forEach((label, i) => {
@@ -1472,10 +1535,267 @@ function buildWyr(s) {
   });
   parts.push(opts);
 
-  if (s.revealed) parts.push(actionButton('Next question', 'next'));
+  if (s.revealed) parts.push(actionButton('Next one', 'next'));
   return parts;
 }
 
+/* تلاتة حاجات وواحدة كدبة */
+
+function talkInput(key, placeholder, max) {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'talk-input';
+  input.maxLength = max;
+  input.placeholder = placeholder;
+  input.dataset.k = key;
+  input.autocomplete = 'off';
+  return input;
+}
+
+function buildTruths(s) {
+  const parts = [];
+
+  if (s.phase === 'write' && s.role === 'set') {
+    parts.push(node('div', 'wyr-q', 'Two true things and one lie about you'));
+    const form = node('div', 'talk-form');
+    const rows = [];
+
+    for (let i = 0; i < 3; i++) {
+      const row = node('div', 'talk-row');
+      row.append(talkInput('line' + i, i === 2 ? 'One more…' : 'Something about you…', 140));
+      const pick = node('label', 'talk-lie');
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'sc-lie';
+      radio.value = String(i);
+      radio.dataset.k = 'lie' + i;
+      pick.append(radio, node('span', null, 'Lie'));
+      row.append(pick);
+      form.append(row);
+      rows.push(row);
+    }
+
+    const go = node('button', 'btn btn-primary btn-sm', 'Send it');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+      const lines = [0, 1, 2].map((i) => (form.querySelector(`[data-k="line${i}"]`).value || '').trim());
+      const lie = form.querySelector('input[name="sc-lie"]:checked');
+      if (lines.some((t) => !t)) {
+        setNote('Fill all three lines first.', true);
+        return;
+      }
+      if (!lie) {
+        setNote('Pick which one is the lie.', true);
+        return;
+      }
+      gameAction('write', { lines, lie: Number(lie.value) });
+    });
+    form.append(go);
+    parts.push(form);
+    parts.push(node('p', 'talk-note', 'They will see the three lines and pick the lie.'));
+    return parts;
+  }
+
+  if (s.phase === 'write') {
+    parts.push(node('div', 'wyr-q', 'They are writing three things'));
+    parts.push(node('p', 'talk-note', 'Two are true, one is a lie. Wait for their lines.'));
+    return parts;
+  }
+
+  if (s.lines) {
+    const list = node('div', 'talk-list');
+    s.lines.forEach((line, i) => {
+      const revealed = s.phase === 'reveal';
+      const cls = 'talk-line' + (revealed ? (line.lie ? ' lie' : ' truth') : '');
+      if (s.phase === 'guess' && s.role === 'guess') {
+        const b = node('button', cls, line.text);
+        b.type = 'button';
+        b.addEventListener('click', () => gameAction('guess', { index: i }));
+        list.append(b);
+      } else {
+        const row = node('div', cls);
+        row.append(node('span', 'talk-text', line.text));
+        if (revealed) row.append(node('span', 'talk-tag', line.lie ? 'Lie' : 'True'));
+        list.append(row);
+      }
+    });
+    parts.push(list);
+  }
+
+  if (s.phase === 'guess') {
+    parts.push(node('p', 'talk-note', s.role === 'guess'
+      ? 'Pick the one you think is a lie.'
+      : 'Waiting for their guess…'));
+  }
+
+  if (s.phase === 'reveal') {
+    const picked = typeof s.guess === 'number' ? s.guess + 1 : null;
+    if (picked) {
+      parts.push(node('p', 'talk-note', s.role === 'guess'
+        ? `You picked line ${picked}.`
+        : `They picked line ${picked}.`));
+    }
+    parts.push(actionButton('Next round', 'rematch'));
+  }
+
+  return parts;
+}
+
+/* عشرين سؤال */
+
+function buildQ20(s) {
+  const parts = [];
+  const head = node('div', 'q20-head');
+  head.append(node('span', 'wyr-q', `Category · ${s.cat}`));
+  head.append(node('span', 'q20-left', `${s.left} of 20 left`));
+  parts.push(head);
+
+  if (s.role === 'think') {
+    parts.push(node('div', 'q20-secret', `Your thing: ${s.secret || '—'}`));
+  }
+
+  const log = node('div', 'q20-log');
+  if (!s.log.length && s.role === 'guess') {
+    log.append(node('p', 'talk-note', 'Ask a yes or no question.'));
+  }
+  for (const entry of s.log) {
+    const row = node('div', 'q20-entry' + (entry.guess ? ' guess' : ''));
+    row.append(node('span', 'q20-q', entry.q));
+    row.append(node('span', 'q20-a ' + (entry.a || 'wait'),
+      entry.a === 'yes' ? 'Yes' : entry.a === 'no' ? 'No' : entry.a === 'kindof' ? 'Kind of' : '…'));
+    log.append(row);
+  }
+  parts.push(log);
+
+  if (s.phase === 'ask' && s.role === 'think') {
+    if (s.waiting) {
+      const row = node('div', 'q20-answers');
+      for (const [value, label] of [['yes', 'Yes'], ['no', 'No'], ['kindof', 'Kind of']]) {
+        const b = node('button', 'btn btn-soft btn-sm', label);
+        b.type = 'button';
+        b.addEventListener('click', () => gameAction('answer', { value }));
+        row.append(b);
+      }
+      parts.push(row);
+    } else {
+      parts.push(node('p', 'talk-note', 'Waiting for their question…'));
+    }
+  }
+
+  if (s.phase === 'ask' && s.role === 'guess') {
+    const form = node('div', 'talk-form');
+    const input = talkInput('ask', 'Is it alive? Can you hold it?', 120);
+    input.disabled = s.waiting;
+
+    const ask = () => {
+      const text = input.value.trim();
+      if (!text) {
+        setNote('Type a question first.', true);
+        return;
+      }
+      input.value = '';
+      gameAction('ask', { text });
+    };
+    const guess = () => {
+      const text = input.value.trim();
+      if (!text) {
+        setNote('Type your guess first.', true);
+        return;
+      }
+      input.value = '';
+      gameAction('guess', { text });
+    };
+
+    const buttons = node('div', 'q20-buttons');
+    const askBtn = node('button', 'btn btn-soft btn-sm', 'Ask');
+    askBtn.type = 'button';
+    askBtn.disabled = s.waiting;
+    askBtn.addEventListener('click', ask);
+    const guessBtn = node('button', 'btn btn-primary btn-sm', 'Guess it');
+    guessBtn.type = 'button';
+    guessBtn.disabled = s.waiting;
+    guessBtn.addEventListener('click', guess);
+    buttons.append(askBtn, guessBtn);
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!s.waiting) ask();
+    });
+
+    form.append(input, buttons);
+    parts.push(form);
+    if (s.waiting) parts.push(node('p', 'talk-note', 'Waiting for their answer…'));
+  }
+
+  if (s.phase === 'over') {
+    if (s.secret) parts.push(node('p', 'talk-note', `It was ${s.secret}.`));
+    parts.push(actionButton('Next round', 'rematch'));
+  }
+
+  return parts;
+}
+
+/* قصة إيموجي */
+
+function buildEmoji(s) {
+  const parts = [];
+
+  const strip = node('div', 'emoji-prompt');
+  for (const e of s.prompt) strip.append(node('span', 'emoji-tile', e));
+  parts.push(strip);
+  parts.push(node('p', 'talk-note', 'Tell a story together, one line each, using these four.'));
+
+  const list = node('div', 'emoji-lines');
+  if (!s.lines.length) {
+    list.append(node('p', 'talk-note', s.turn === 'me' ? 'First line is yours.' : 'They start.'));
+  }
+  for (const line of s.lines) {
+    const row = node('div', 'emoji-line' + (line.mine ? ' mine' : ''));
+    row.append(node('span', 'emoji-who', line.mine ? 'You' : 'Them'));
+    row.append(node('span', 'emoji-text', line.text));
+    list.append(row);
+  }
+  parts.push(list);
+
+  if (!s.done) {
+    if (s.turn === 'me') {
+      const form = node('div', 'talk-form');
+      const input = talkInput('line', 'Your line…', 160);
+      const go = node('button', 'btn btn-primary btn-sm', 'Add');
+      go.type = 'button';
+      const submit = () => {
+        const text = input.value.trim();
+        if (!text) {
+          setNote('Write a line first.', true);
+          return;
+        }
+        input.value = '';
+        gameAction('line', { text });
+      };
+      go.addEventListener('click', submit);
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        submit();
+      });
+      form.append(input, go);
+      parts.push(form);
+    } else {
+      parts.push(node('p', 'talk-note', 'Waiting for their line…'));
+    }
+  } else {
+    const row = node('div', 'q20-buttons');
+    const share = node('button', 'btn btn-primary btn-sm', s.shared ? 'Sent to chat' : 'Send to chat');
+    share.type = 'button';
+    share.disabled = s.shared;
+    share.addEventListener('click', () => gameAction('share'));
+    row.append(share, actionButton('New story', 'rematch'));
+    parts.push(row);
+  }
+
+  return parts;
+}
 /* ---------------------------------------------------------------- photos */
 
 const MAX_PHOTO_EDGE = 1280;
@@ -1523,10 +1843,6 @@ function shrinkPhoto(file) {
 }
 
 el.imgBtn.addEventListener('click', pickPhoto);
-el.photoChip.addEventListener('click', () => {
-  setGamesSheet(false);
-  pickPhoto();
-});
 
 el.imgInput.addEventListener('change', async () => {
   const file = el.imgInput.files && el.imgInput.files[0];
@@ -1872,18 +2188,23 @@ el.gameClose.addEventListener('click', closeGame);
 function setGamesSheet(open) {
   el.gameBar.classList.toggle('open', Boolean(open));
   el.gamesBtn.setAttribute('aria-expanded', String(Boolean(open)));
+  if (el.gamesBtnWide) el.gamesBtnWide.setAttribute('aria-expanded', String(Boolean(open)));
 }
 
-el.gamesBtn.addEventListener('click', (e) => {
+function toggleGamesSheet(e) {
   e.stopPropagation();
   setGamesSheet(!el.gameBar.classList.contains('open'));
-});
+}
+
+el.gamesBtn.addEventListener('click', toggleGamesSheet);
+if (el.gamesBtnWide) el.gamesBtnWide.addEventListener('click', toggleGamesSheet);
+if (el.gameSheetClose) el.gameSheetClose.addEventListener('click', () => setGamesSheet(false));
 
 el.gameBar.addEventListener('click', (e) => {
-  const chip = e.target.closest('.game-chip');
-  if (!chip || phase !== 'chat') return;
+  const card = e.target.closest('.game-card');
+  if (!card || !card.dataset.game || phase !== 'chat') return;
   setGamesSheet(false);
-  const name = chip.dataset.game;
+  const name = card.dataset.game;
   if (name === gameType) {
     closeGame();
     return;
@@ -1939,6 +2260,7 @@ el.overlay.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!el.notifPanel.hidden) setNotifPanel(false);
+  else if (el.gameBar.classList.contains('open')) setGamesSheet(false);
   else if (!el.overlay.hidden) closeReport();
   else if (!el.stickerPop.hidden) closeStickers();
   else if (!el.reactPop.hidden) closeReactPop();
@@ -1953,7 +2275,8 @@ document.addEventListener('click', (e) => {
   if (!el.reactPop.hidden && !e.target.closest('#react-pop') && !e.target.closest('.react-add')) {
     closeReactPop();
   }
-  if (el.gameBar.classList.contains('open') && !e.target.closest('#game-bar') && !e.target.closest('#games-btn')) {
+  if (el.gameBar.classList.contains('open') && !e.target.closest('#game-bar')
+    && !e.target.closest('#games-btn') && !e.target.closest('#games-btn-wide')) {
     setGamesSheet(false);
   }
   if (!el.notifPanel.hidden && !e.target.closest('#notif-panel') && !e.target.closest('#bell')) {

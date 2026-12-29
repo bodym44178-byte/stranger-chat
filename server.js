@@ -734,6 +734,10 @@ const ROUND_WINNER = {
   c4: (s) => s.winner,
   rps: (s) => s.result,
   wyr: () => null,
+  tot: () => null,
+  truths: (s) => s.winner,
+  q20: (s) => s.winner,
+  emoji: () => null,
 };
 
 function handleGame(client, msg) {
@@ -779,7 +783,7 @@ function handleGame(client, msg) {
     if (!g || g.status !== 'invited' || g.invitedBy === side) return;
     g.status = 'playing';
     g.rounds = 1;
-    g.state = GAMES[g.type].create();
+    g.state = GAMES[g.type].create(g.rounds, g.invitedBy);
     g.scored = false;
     g.lastMoveAt = Date.now();
     sendGame(room);
@@ -797,8 +801,8 @@ function handleGame(client, msg) {
 
   if (action === 'rematch') {
     if (!g || g.status !== 'playing') return;
-    g.state = GAMES[g.type].create();
     g.rounds += 1;
+    g.state = GAMES[g.type].create(g.rounds, g.invitedBy);
     g.scored = false;
     g.lastMoveAt = Date.now();
     sendGame(room);
@@ -814,6 +818,13 @@ function handleGame(client, msg) {
     return;
   }
   g.lastMoveAt = Date.now();
+
+  // "قصة الإيموجي" لما تخلص تقدر تتبعت للشات كرسالة عادية
+  if (result && result.share) {
+    const entry = roomMessage(room, side, 'text', result.share);
+    room.a.send({ t: 'msg', id: entry.id, text: result.share, mine: room.a === client });
+    room.b.send({ t: 'msg', id: entry.id, text: result.share, mine: room.b === client });
+  }
 
   const winner = ROUND_WINNER[name](g.state);
   if (winner) {

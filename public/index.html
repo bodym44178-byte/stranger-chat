@@ -185,6 +185,9 @@
         </div>
 
         <div class="chat-actions">
+          <button class="icon-btn only-desktop" id="games-btn-wide" type="button" title="Games" aria-label="Games" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.6 3a2.6 2.6 0 0 1-4.5 1.2L14.6 16H9.4l-1.2 1.6a2.6 2.6 0 0 1-4.5-1.2l-.6-3A4.5 4.5 0 0 1 7.5 8Z"/><path d="M8.5 11v3M7 12.5h3M15.5 11.4h.01M17.6 13.2h.01"/></svg>
+          </button>
           <button class="icon-btn" id="ice-btn" type="button" title="Ice breakers" aria-label="Ice breakers">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M5.5 6.5l2.8 2.8M15.7 14.7l2.8 2.8M3 12h4M17 12h4M5.5 17.5l2.8-2.8M15.7 9.3l2.8-2.8"/></svg>
           </button>
@@ -203,12 +206,58 @@
 
       <input type="file" id="img-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
 
-      <div class="game-strip" id="game-bar">
-        <button class="game-chip only-mobile" id="photo-chip" type="button"><span aria-hidden="true">📷</span>Send a photo</button>
-        <button class="game-chip" data-game="ttt" type="button"><span aria-hidden="true">⭕</span>Tic-tac-toe</button>
-        <button class="game-chip" data-game="c4" type="button"><span aria-hidden="true">🔴</span>Four in a row</button>
-        <button class="game-chip" data-game="rps" type="button"><span aria-hidden="true">✊</span>Rock paper scissors</button>
-        <button class="game-chip" data-game="wyr" type="button"><span aria-hidden="true">🤔</span>Would you rather</button>
+      <div class="game-sheet" id="game-bar" role="dialog" aria-label="Invite them to play">
+        <div class="game-sheet-head">
+          <strong>Invite them to play</strong>
+          <button class="icon-btn" id="game-sheet-close" type="button" aria-label="Close games">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <div class="game-sheet-body">
+          <p class="game-group">Get talking</p>
+          <div class="game-grid">
+            <button class="game-card" data-game="tot" data-tone="amber" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">🍕</span>
+              <span class="game-name">This or that</span>
+            </button>
+            <button class="game-card" data-game="wyr" data-tone="rose" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">⚖️</span>
+              <span class="game-name">Would you rather</span>
+            </button>
+            <button class="game-card" data-game="truths" data-tone="teal" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">🎭</span>
+              <span class="game-name">Two truths and a lie</span>
+            </button>
+            <button class="game-card" data-game="q20" data-tone="violet" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">❓</span>
+              <span class="game-name">20 questions</span>
+            </button>
+            <button class="game-card" data-game="emoji" data-tone="blue" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">📖</span>
+              <span class="game-name">Emoji story</span>
+            </button>
+          </div>
+
+          <p class="game-group">Quick games</p>
+          <div class="game-grid">
+            <button class="game-card" data-game="ttt" data-tone="green" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">❌</span>
+              <span class="game-name">Tic-tac-toe</span>
+            </button>
+            <button class="game-card" data-game="c4" data-tone="rose" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">🔴</span>
+              <span class="game-name">Four in a row</span>
+            </button>
+            <button class="game-card" data-game="rps" data-tone="slate" type="button" aria-pressed="false">
+              <span class="game-ico" aria-hidden="true">✊</span>
+              <span class="game-name">Rock paper scissors</span>
+            </button>
+          </div>
+
+          <p class="game-group">Beat their score</p>
+          <p class="game-empty">Nothing here yet.</p>
+        </div>
       </div>
 
       <div class="game-panel" id="game-panel" hidden>
@@ -269,7 +318,7 @@
           <button class="icon-btn only-mobile" id="games-btn" type="button" aria-label="Games" aria-expanded="false">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.6 3a2.6 2.6 0 0 1-4.5 1.2L14.6 16H9.4l-1.2 1.6a2.6 2.6 0 0 1-4.5-1.2l-.6-3A4.5 4.5 0 0 1 7.5 8Z"/><path d="M8.5 11v3M7 12.5h3M15.5 11.4h.01M17.6 13.2h.01"/></svg>
           </button>
-          <button class="icon-btn only-desktop" id="img-btn" type="button" aria-label="Send a photo" title="Send a photo">
+          <button class="icon-btn" id="img-btn" type="button" aria-label="Send a photo" title="Send a photo">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.6" cy="10" r="1.6"/><path d="m4 17 4.5-4.2a2 2 0 0 1 2.7 0L20 19"/></svg>
           </button>
           <button class="icon-btn sticker-btn" id="sticker-btn" type="button" aria-label="Stickers" aria-expanded="false">

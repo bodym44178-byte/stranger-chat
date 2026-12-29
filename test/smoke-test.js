@@ -326,6 +326,134 @@ async function runGames(E, F) {
   assert.equal(next.a.state.mine, null);
   ok('تفضل إيه: سؤال جديد بعد التصويت');
 
+  // -------------------------------------------- هذا ولا ده
+  const tot = await inviteGame(E, F, 'tot');
+  assert.equal(tot.a.game, 'tot');
+  assert.equal(tot.a.state.question.length, 2);
+  assert.equal(tot.a.state.mine, null);
+  ok('هذا ولا ده: سؤال جديد للاتنين');
+
+  send(E, { t: 'game', game: 'tot', action: 'vote', option: 1 });
+  const totVote = await both(E, F, 'tot vote');
+  assert.equal(totVote.a.state.mine, 1);
+  assert.equal(totVote.b.state.theirs, null);
+  ok('هذا ولا ده: تصويتك مخفي لحد ما الاتنين يصوّتوا');
+
+  send(F, { t: 'game', game: 'tot', action: 'vote', option: 1 });
+  const totBoth = await both(E, F, 'tot reveal');
+  assert.equal(totBoth.a.state.revealed, true);
+  assert.equal(totBoth.a.state.theirs, 1);
+  ok('هذا ولا ده: الاختيارين بيتكشفوا مع بعض');
+
+  // ---------------------------------- تلاتة حاجات وواحدة كدبة
+  const tr = await inviteGame(E, F, 'truths');
+  assert.equal(tr.a.game, 'truths');
+  assert.equal(tr.a.state.role, 'set');
+  assert.equal(tr.b.state.role, 'guess');
+  assert.equal(tr.a.state.phase, 'write');
+  ok('تلاتة وواحدة كدبة: اللي دعا بيكتب الأول');
+
+  send(E, { t: 'game', game: 'truths', action: 'guess', index: 0 });
+  assert.equal((await waitFor(E, is('notice'), 'truths turn')).code, 'game_turn');
+  ok('تلاتة: الكاتب مينفعش يخمّن');
+
+  send(E, { t: 'game', game: 'truths', action: 'write', lines: ['I have a cat', 'I play guitar', 'call me on 01012345678'], lie: 0 });
+  assert.equal((await waitFor(E, is('notice'), 'truths filter')).code, 'game_contact');
+  ok('تلاتة: الفلتر بيشتغل على الكلام اللي بيتكتب جوه اللعبة');
+
+  send(E, { t: 'game', game: 'truths', action: 'write', lines: ['I have a cat', 'I play guitar', 'I have been to Japan'], lie: 2 });
+  const written = await both(E, F, 'truths write');
+  assert.equal(written.a.state.phase, 'guess');
+  assert.equal(written.b.state.lines.length, 3);
+  assert.equal(written.a.state.lines[2].lie, true, 'صاحب السطور شايف الكدبة');
+  assert.equal(written.b.state.lines[2].lie, null, 'الخصم مش شايفها');
+  ok('تلاتة: السطور بتوصل للخصم من غير ما يعرف الكدبة');
+
+  send(F, { t: 'game', game: 'truths', action: 'guess', index: 1 });
+  const trReveal = await both(E, F, 'truths reveal');
+  assert.equal(trReveal.a.state.phase, 'reveal');
+  assert.equal(trReveal.a.state.winner, 'me');
+  assert.equal(trReveal.a.score.me, 1);
+  assert.equal(trReveal.b.state.winner, 'them');
+  assert.equal(trReveal.b.state.lines[2].lie, true);
+  ok('تلاتة: التخمين الغلط بيدي النقطة للكاتب');
+
+  send(E, { t: 'game', game: 'truths', action: 'rematch' });
+  const trNext = await both(E, F, 'truths next');
+  assert.equal(trNext.a.state.role, 'guess');
+  assert.equal(trNext.b.state.role, 'set');
+  assert.equal(trNext.a.state.phase, 'write');
+  ok('تلاتة: الأدوار بتتبدل في الجولة اللي بعدها');
+
+  // -------------------------------------------- عشرين سؤال
+  const q = await inviteGame(E, F, 'q20');
+  assert.equal(q.a.game, 'q20');
+  assert.equal(q.a.state.role, 'think');
+  assert.equal(q.b.state.role, 'guess');
+  assert.ok(q.a.state.secret);
+  assert.equal(q.b.state.secret, null);
+  assert.equal(q.a.state.left, 20);
+  ok('عشرين سؤال: السر مع صاحبه بس');
+
+  send(F, { t: 'game', game: 'q20', action: 'ask', text: 'is it alive?' });
+  const asked = await both(E, F, 'q20 ask');
+  assert.equal(asked.a.state.waiting, true);
+  assert.equal(asked.b.state.waiting, true);
+  assert.equal(asked.a.state.left, 19);
+  ok('عشرين سؤال: السؤال بيوصل والاتنين مستنيين');
+
+  send(F, { t: 'game', game: 'q20', action: 'answer', value: 'yes' });
+  assert.equal((await waitFor(F, is('notice'), 'q20 answer turn')).code, 'game_turn');
+  ok('عشرين سؤال: اللي بيسأل مينفعش يرد');
+
+  send(E, { t: 'game', game: 'q20', action: 'answer', value: 'yes' });
+  const answered = await both(E, F, 'q20 answer');
+  assert.equal(answered.b.state.log[0].a, 'yes');
+  assert.equal(answered.b.state.waiting, false);
+  ok('عشرين سؤال: الرد بيظهر للاتنين');
+
+  send(F, { t: 'game', game: 'q20', action: 'guess', text: q.a.state.secret });
+  const qWin = await both(E, F, 'q20 win');
+  assert.equal(qWin.b.state.phase, 'over');
+  assert.equal(qWin.b.state.winner, 'me');
+  assert.equal(qWin.b.score.me, 1);
+  assert.equal(qWin.b.state.secret, q.a.state.secret);
+  ok('عشرين سؤال: التخمين الصح بيكسب الجولة وبيكشف السر');
+
+  // -------------------------------------------- قصة إيموجي
+  const em = await inviteGame(E, F, 'emoji');
+  assert.equal(em.a.game, 'emoji');
+  assert.equal(em.a.state.prompt.length, 4);
+  assert.equal(em.a.state.turn, 'me');
+  assert.equal(em.b.state.turn, 'them');
+  ok('قصة إيموجي: أربع إيموجي ودور للاتنين');
+
+  send(F, { t: 'game', game: 'emoji', action: 'line', text: 'not my turn' });
+  assert.equal((await waitFor(F, is('notice'), 'emoji turn')).code, 'game_turn');
+  ok('قصة إيموجي: مينفعش تكتب في دور مش دورك');
+
+  let emojiState = null;
+  for (let i = 0; i < 6; i++) {
+    const who = i % 2 === 0 ? E : F;
+    send(who, { t: 'game', game: 'emoji', action: 'line', text: 'line ' + (i + 1) });
+    const st = await both(E, F, 'emoji line ' + i);
+    emojiState = st.a.state;
+  }
+  assert.equal(emojiState.done, true);
+  assert.equal(emojiState.lines.length, 6);
+  assert.equal(emojiState.lines[0].mine, true);
+  assert.equal(emojiState.lines[1].mine, false);
+  ok('قصة إيموجي: ست سطور بالتناوب وبعدها القصة تخلص');
+
+  const isStory = (m) => m.t === 'msg' && typeof m.text === 'string' && m.text.includes('Our emoji story');
+  send(E, { t: 'game', game: 'emoji', action: 'share' });
+  const shared = await Promise.all([waitFor(E, isStory, 'share E'), waitFor(F, isStory, 'share F')]);
+  assert.equal(shared[0].mine, true);
+  assert.equal(shared[1].mine, false);
+  const sharedState = await both(E, F, 'share state');
+  assert.equal(sharedState.a.state.shared, true);
+  ok('قصة إيموجي: القصة بتتبعت للشات كرسالة');
+
   // ------------------------------------------------- الستيكرز
   send(E, { t: 'sticker', id: 'wave' });
   const sent = await Promise.all([waitFor(E, is('sticker'), 'sticker'), waitFor(F, is('sticker'), 'sticker')]);
