@@ -159,6 +159,8 @@ let iceCat = 'random';
 let iceCurrent = null;
 let gameType = null;
 let gameView = null;
+let pendingInvite = null;
+let inviteEl = null;
 
 let session = null;           // {at, country, msgs:[]}
 let currentCountry = null;
@@ -553,6 +555,10 @@ function handle(msg) {
       toast('They can’t chat right now');
       break;
 
+    case 'game_declined':
+      toast('They said not right now');
+      break;
+
     case 'friend_error':
       toast(friendErrorText(msg.code));
       break;
@@ -580,6 +586,8 @@ function noticeText(code) {
     case 'game_in_progress': return 'Finish this round first.';
     case 'game_round_over': return 'That round is over.';
     case 'game_already': return 'You already went.';
+    case 'game_invite_pending': return 'An invite is already waiting for them.';
+    case 'game_abandoned': return 'That game was left for too long, so it closed.';
     default: return 'That didn’t go through.';
   }
 }
@@ -875,6 +883,7 @@ function showChat(country, isFriend, sid) {
   el.gamePanel.hidden = true;
   gameType = null;
   gameView = null;
+  clearInvite();
   setChips(null);
   setPeer(country);
   peerSid = sid || null;
@@ -1027,10 +1036,47 @@ function gameAction(action, extra) {
 
 function closeGame() {
   if (gameType && phase === 'chat') send({ t: 'game', action: 'end' });
+  clearInvite();
   el.gamePanel.hidden = true;
   gameType = null;
   gameView = null;
   setChips(null);
+}
+
+function clearInvite() {
+  if (inviteEl) {
+    inviteEl.remove();
+    inviteEl = null;
+  }
+  pendingInvite = null;
+}
+
+function renderInvite(msg) {
+  clearInvite();
+  pendingInvite = { game: msg.game };
+  const row = node('div', 'msg-row');
+  const card = node('div', 'game-invite');
+  card.append(node('span', 'ice-tag', 'Game invite'));
+  card.append(node('p', 'ice-q', `They want to play ${GAME_TITLES[msg.game] || 'a game'}.`));
+  const actions = node('div', 'row-actions');
+  const accept = node('button', 'btn btn-primary btn-sm', 'Accept');
+  accept.type = 'button';
+  accept.addEventListener('click', () => {
+    send({ t: 'game', game: msg.game, action: 'accept' });
+    clearInvite();
+  });
+  const decline = node('button', 'btn btn-ghost btn-sm', 'Not now');
+  decline.type = 'button';
+  decline.addEventListener('click', () => {
+    send({ t: 'game', game: msg.game, action: 'decline' });
+    clearInvite();
+  });
+  actions.append(accept, decline);
+  card.append(actions);
+  row.append(card);
+  el.messagesInner.append(row);
+  inviteEl = row;
+  scrollDown();
 }
 
 function renderGame(msg) {
@@ -1039,14 +1085,34 @@ function renderGame(msg) {
     gameType = null;
     gameView = null;
     setChips(null);
+    clearInvite();
     scrollDown();
     return;
   }
+
+  if (msg.status === 'invited') {
+    el.gamePanel.hidden = true;
+    gameType = null;
+    setChips(null);
+    if (msg.invitedByMe) {
+      clearInvite();
+      el.gameStatus.textContent = '';
+      setNote(`Invite sent — waiting for them to accept the ${GAME_TITLES[msg.game] || 'game'}.`, false);
+    } else {
+      renderInvite(msg);
+    }
+    return;
+  }
+
+  clearInvite();
   gameType = msg.game;
   gameView = msg.state;
   el.gamePanel.hidden = false;
   el.gameTitle.textContent = GAME_TITLES[msg.game] || 'Game';
-  el.gameStatus.textContent = statusLine(msg.game, msg.state);
+  const score = msg.score ? `You ${msg.score.me} — ${msg.score.them} Them` : '';
+  const round = msg.round ? `Round ${msg.round}` : '';
+  const line = statusLine(msg.game, msg.state);
+  el.gameStatus.textContent = [line, score, round].filter(Boolean).join(' · ');
   setChips(msg.game);
   el.gameBody.replaceChildren(...buildGame(msg.game, msg.state));
   scrollDown();
@@ -1092,7 +1158,7 @@ function actionButton(label, action) {
 }
 
 function withNewGame(parts, s) {
-  if (s.winner) parts.push(actionButton('New game', 'start'));
+  if (s.winner) parts.push(actionButton('Rematch', 'rematch'));
   return parts;
 }
 
@@ -1519,7 +1585,7 @@ el.gameBar.addEventListener('click', (e) => {
     closeGame();
     return;
   }
-  send({ t: 'game', game: name, action: 'start' });
+  send({ t: 'game', game: name, action: 'invite' });
 });
 
 /* ---------------------------------------------------------------- report */

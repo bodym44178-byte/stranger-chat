@@ -73,6 +73,19 @@ async function both(a, b, label) {
   return { a: ma, b: mb };
 }
 
+/** دعوة لعبة: واحد يبعت، التاني يقبل. بترجّع الحالة عند الاتنين. */
+async function inviteGame(a, b, name) {
+  send(a, { t: 'game', game: name, action: 'invite' });
+  const inv = await both(a, b, `${name} invite`);
+  assert.equal(inv.a.status, 'invited');
+  assert.equal(inv.a.invitedByMe, true);
+  assert.equal(inv.b.invitedByMe, false);
+  send(b, { t: 'game', game: name, action: 'accept' });
+  const live = await both(a, b, `${name} accept`);
+  assert.equal(live.a.status, 'playing');
+  return live;
+}
+
 /* --------------------------------------------------- الاختبارات الأساسية */
 
 async function runCore() {
@@ -206,8 +219,7 @@ async function runMatching() {
 
 async function runGames(E, F) {
   // ------------------------------------------------ إكس-أو
-  send(E, { t: 'game', game: 'ttt', action: 'start' });
-  const start = await both(E, F, 'ttt start');
+  const start = await inviteGame(E, F, 'ttt');
   assert.equal(start.a.game, 'ttt');
   assert.equal(start.a.state.turn, 'me');
   assert.equal(start.b.state.turn, 'them');
@@ -244,8 +256,7 @@ async function runGames(E, F) {
   ok('إكس-أو: الفوز بيتحسب في السيرفر والاتنين شايفينه');
 
   // ------------------------------------------ أربعة في صف
-  send(F, { t: 'game', game: 'c4', action: 'start' });
-  const c4 = await both(E, F, 'c4 start');
+  const c4 = await inviteGame(E, F, 'c4');
   assert.equal(c4.a.game, 'c4');
   assert.equal(c4.a.state.cells.length, 42);
   assert.equal(c4.a.state.turn, 'me');
@@ -262,8 +273,7 @@ async function runGames(E, F) {
   ok('أربعة في صف: عمود غلط بيترفض');
 
   // -------------------------------------------- حجر ورقة مقص
-  send(E, { t: 'game', game: 'rps', action: 'start' });
-  const rps = await both(E, F, 'rps start');
+  const rps = await inviteGame(E, F, 'rps');
   assert.equal(rps.a.game, 'rps');
   assert.equal(rps.a.state.mine, null);
   ok('حجر ورقة مقص: بتبدأ فاضية');
@@ -290,8 +300,7 @@ async function runGames(E, F) {
   ok('حجر ورقة مقص: جولة جديدة بتحافظ على النقط');
 
   // -------------------------------------------- تفضل إيه
-  send(F, { t: 'game', game: 'wyr', action: 'start' });
-  const wyr = await both(E, F, 'wyr start');
+  const wyr = await inviteGame(E, F, 'wyr');
   assert.equal(wyr.a.game, 'wyr');
   assert.equal(wyr.a.state.question.length, 2);
   assert.equal(wyr.a.state.mine, null);
@@ -440,6 +449,75 @@ async function runCountry() {
   demoServer = null;
 }
 
+/* ------------------------------------------- الدعوات والنقط والريماچ */
+
+async function runGameFlow() {
+  const A = await connect('G1');
+  const B = await connect('G2');
+  send(A, { t: 'hello', sid: 'gggggggg1111aaaa' });
+  send(B, { t: 'hello', sid: 'gggggggg2222bbbb' });
+  await waitFor(A, is('hello'), 'hello');
+  await waitFor(B, is('hello'), 'hello');
+  await waitFor(A, is('matched'), 'matched');
+  await waitFor(B, is('matched'), 'matched');
+
+  send(A, { t: 'game', game: 'ttt', action: 'invite' });
+  const inv = await both(A, B, 'invite');
+  assert.equal(inv.a.status, 'invited');
+  assert.equal(inv.b.status, 'invited');
+  assert.equal(inv.a.invitedByMe, true);
+  assert.equal(inv.b.invitedByMe, false);
+  assert.equal(inv.b.state, null);
+  ok('دعوة اللعبة بتروح للطرف التاني من غير ما اللعبة تبدأ');
+
+  send(A, { t: 'game', game: 'ttt', action: 'invite' });
+  assert.equal((await waitFor(A, is('notice'), 'pending')).code, 'game_invite_pending');
+  ok('مش هينفع تبعت دعوتين ورا بعض');
+
+  send(B, { t: 'game', game: 'ttt', action: 'decline' });
+  assert.equal((await waitFor(A, is('game_declined'), 'declined')).game, 'ttt');
+  assert.equal((await waitFor(A, is('game'), 'closed')).game, null);
+  await waitFor(B, is('game'), 'closed');
+  ok('لو رفض، الدعوة بتتلغي واللي دعا بياخد إشعار');
+
+  const live = await inviteGame(A, B, 'ttt');
+  assert.equal(live.a.score.me, 0);
+  assert.equal(live.a.round, 1);
+
+  // مين بيبدأ بيعتمد على ترتيب الطابور، فبناخده من السيرفر
+  const first = live.a.you === 'a' ? A : B;
+  const second = first === A ? B : A;
+  const firstIsA = first === A;
+
+  let won = null;
+  for (const [who, cell] of [[first, 0], [second, 3], [first, 1], [second, 4], [first, 2]]) {
+    send(who, { t: 'game', game: 'ttt', action: 'move', cell });
+    won = await both(A, B, 'ttt move ' + cell);
+  }
+  assert.equal(won.a.state.winner, firstIsA ? 'me' : 'them');
+  assert.equal(won.a.score.me, firstIsA ? 1 : 0);
+  assert.equal(won.b.score.me, firstIsA ? 0 : 1);
+  assert.equal(won.a.round, 1);
+  ok('النقط بتتحسب على السيرفر بعد الجولة');
+
+  send(A, { t: 'game', game: 'ttt', action: 'rematch' });
+  const re = await both(A, B, 'rematch');
+  assert.equal(re.a.round, 2);
+  assert.equal(re.a.score.me, firstIsA ? 1 : 0);
+  assert.equal(re.a.state.winner, null);
+  assert.ok(re.a.state.cells.every((c) => c === null));
+  ok('الريماچ بيبدأ بورد جديد والنقط بتفضل');
+
+  send(B, { t: 'game', action: 'end' });
+  assert.equal((await waitFor(A, is('game'), 'ended')).game, null);
+  await waitFor(B, is('game'), 'ended');
+  ok('قفل اللعبة بيمسحها للاتنين');
+
+  A.ws.close();
+  B.ws.close();
+  await sleep(200);
+}
+
 /* ---------------------------------------------------------- الـ ice breakers */
 
 async function runIce() {
@@ -578,6 +656,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runGameFlow();
   await runIce();
   await runReactions();
   await runFriends();

@@ -599,53 +599,125 @@ function closeRoom(room, leaver, reason) {
 /* الألعاب                                                             */
 /* ------------------------------------------------------------------ */
 
-function sendGame(room) {
-  if (!room.game) {
-    room.a.send({ t: 'game', game: null });
-    room.b.send({ t: 'game', game: null });
-    return;
-  }
-  const { type, state } = room.game;
-  const spec = GAMES[type];
-  for (const side of ['a', 'b']) {
-    const client = room[side];
-    client.send({ t: 'game', game: type, you: side, state: spec.view(state, side) });
-  }
+function gameView(room, side) {
+  const g = room.game;
+  if (!g) return { t: 'game', game: null };
+  const other = side === 'a' ? 'b' : 'a';
+  const spec = GAMES[g.type];
+  return {
+    t: 'game',
+    game: g.type,
+    you: side,
+    status: g.status,                 // invited | playing
+    invitedByMe: g.invitedBy === side,
+    score: { me: g.score[side], them: g.score[other] },
+    round: g.rounds,
+    state: g.state ? spec.view(g.state, side) : null,
+  };
 }
+
+function sendGame(room) {
+  room.a.send(gameView(room, 'a'));
+  room.b.send(gameView(room, 'b'));
+}
+
+// مين كسب الجولة دي (لو خلصت)
+const ROUND_WINNER = {
+  ttt: (s) => s.winner,
+  c4: (s) => s.winner,
+  rps: (s) => s.result,
+  wyr: () => null,
+};
 
 function handleGame(client, msg) {
   const room = client.room;
   if (!room) return;
 
   const side = room.a === client ? 'a' : 'b';
+  const otherSide = side === 'a' ? 'b' : 'a';
+  const other = room[otherSide];
   const name = typeof msg.game === 'string' ? msg.game : null;
   const action = typeof msg.action === 'string' ? msg.action : '';
+  const g = room.game;
 
-  // قفل اللعبة
   if (action === 'end' || name === null) {
-    if (room.game) {
+    if (g) {
       room.game = null;
       sendGame(room);
     }
     return;
   }
 
-  if (!isGame(name)) return;
-  const spec = GAMES[name];
-
-  // بدء لعبة جديدة (أو تبديل اللعبة)
-  if (action === 'start' || !room.game || room.game.type !== name) {
-    if (action !== 'start') return;
-    room.game = { type: name, state: spec.create() };
+  if (action === 'invite') {
+    if (!isGame(name)) return;
+    if (g && g.status === 'invited') {
+      client.send({ t: 'notice', code: 'game_invite_pending' });
+      return;
+    }
+    room.game = {
+      type: name,
+      status: 'invited',
+      invitedBy: side,
+      score: { a: 0, b: 0 },
+      rounds: 0,
+      state: null,
+      scored: false,
+      lastMoveAt: Date.now(),
+    };
     sendGame(room);
     return;
   }
 
-  const result = spec.act(room.game.state, side, action, msg);
+  if (action === 'accept') {
+    if (!g || g.status !== 'invited' || g.invitedBy === side) return;
+    g.status = 'playing';
+    g.rounds = 1;
+    g.state = GAMES[g.type].create();
+    g.scored = false;
+    g.lastMoveAt = Date.now();
+    sendGame(room);
+    return;
+  }
+
+  if (action === 'decline') {
+    if (!g || g.status !== 'invited' || g.invitedBy === side) return;
+    const inviter = room[g.invitedBy];
+    room.game = null;
+    inviter.send({ t: 'game_declined', game: g.type });
+    sendGame(room);
+    return;
+  }
+
+  if (action === 'rematch') {
+    if (!g || g.status !== 'playing') return;
+    g.state = GAMES[g.type].create();
+    g.rounds += 1;
+    g.scored = false;
+    g.lastMoveAt = Date.now();
+    sendGame(room);
+    return;
+  }
+
+  if (!g || g.status !== 'playing' || g.type !== name) return;
+
+  const spec = GAMES[name];
+  const result = spec.act(g.state, side, action, msg);
   if (result && result.error) {
     client.send({ t: 'notice', code: 'game_' + result.error });
     return;
   }
+  g.lastMoveAt = Date.now();
+
+  const winner = ROUND_WINNER[name](g.state);
+  if (winner) {
+    if (!g.scored) {
+      g.scored = true;
+      if (winner === 'a' || winner === 'b') g.score[winner] += 1;
+    }
+  } else {
+    g.scored = false;
+  }
+
   sendGame(room);
 }
 
@@ -932,6 +1004,8 @@ function onGone(client) {
 /* نبضات: نتأكد إن الاتصال لسه عايش                                     */
 /* ------------------------------------------------------------------ */
 
+const GAME_IDLE_MS = 10 * 60 * 1000;
+
 setInterval(() => {
   for (const [conn, client] of clients) {
     if (!conn.alive) {
@@ -943,6 +1017,18 @@ setInterval(() => {
     conn.alive = false;
     conn.ping();
   }
+
+  // لعبة سايبها الاتنين: بنقفلها بدل ما تفضل معلقة
+  for (const client of clients.values()) {
+    const room = client.room;
+    if (!room || !room.game) continue;
+    if (Date.now() - room.game.lastMoveAt < GAME_IDLE_MS) continue;
+    room.game = null;
+    room.a.send({ t: 'notice', code: 'game_abandoned' });
+    room.b.send({ t: 'notice', code: 'game_abandoned' });
+    sendGame(room);
+  }
+
   broadcastStats();
 }, 30000).unref();
 
