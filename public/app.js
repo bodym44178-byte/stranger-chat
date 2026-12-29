@@ -28,6 +28,8 @@ const el = {
   viewHistory: $('view-history'),
 
   heroOnline: $('hero-online'),
+  langChips: $('lang-chips'),
+  interestChips: $('interest-chips'),
   start: $('start'),
   how: $('how'),
   features: $('features'),
@@ -166,6 +168,26 @@ let stickers = [];
 let iceCatalog = [];
 let iceCat = 'random';
 let iceCurrent = null;
+
+// تفضيلات المطابقة: في الذاكرة بس، مش بروفايل ومش بتتخزن على السيرفر
+const LANGS = [
+  { id: 'any', label: 'Any language' },
+  { id: 'en', label: 'English' },
+  { id: 'ar', label: 'العربية' },
+  { id: 'fr', label: 'Français' },
+  { id: 'es', label: 'Español' },
+];
+const INTERESTS = [
+  { id: 'football', label: 'Football' },
+  { id: 'music', label: 'Music' },
+  { id: 'games', label: 'Games' },
+  { id: 'movies', label: 'Movies' },
+  { id: 'study', label: 'Study' },
+  { id: 'travel', label: 'Travel' },
+  { id: 'art', label: 'Art' },
+  { id: 'tech', label: 'Tech' },
+];
+const prefs = { lang: 'any', interests: [] };
 let gameType = null;
 let gameView = null;
 let pendingInvite = null;
@@ -281,6 +303,34 @@ if (vv) {
 }
 window.addEventListener('resize', syncViewport);
 window.addEventListener('orientationchange', syncViewport);
+
+/* ------------------------------------------------------- matching prefs */
+
+function renderPrefs() {
+  el.langChips.replaceChildren(...LANGS.map((l) => {
+    const b = node('button', 'prefs-chip', l.label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(prefs.lang === l.id));
+    b.addEventListener('click', () => {
+      prefs.lang = l.id;
+      renderPrefs();
+    });
+    return b;
+  }));
+
+  el.interestChips.replaceChildren(...INTERESTS.map((i) => {
+    const b = node('button', 'prefs-chip', i.label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(prefs.interests.includes(i.id)));
+    b.addEventListener('click', () => {
+      const at = prefs.interests.indexOf(i.id);
+      if (at === -1) prefs.interests.push(i.id);
+      else prefs.interests.splice(at, 1);
+      renderPrefs();
+    });
+    return b;
+  }));
+}
 
 /* ------------------------------------------------------------ background */
 
@@ -573,6 +623,10 @@ function handle(msg) {
       finishSession();
       const peer = msg.peer || {};
       showChat(peer.country, msg.friend === true, peer.sid);
+      if (Array.isArray(msg.shared) && msg.shared.length) {
+        const labels = msg.shared.map((id) => (INTERESTS.find((i) => i.id === id) || {}).label || id);
+        sys(`You both like ${labels.join(' and ')}.`);
+      }
       break;
     }
 
@@ -1083,7 +1137,7 @@ el.findNew.addEventListener('click', () => {
   el.messagesInner.replaceChildren(el.openers, el.typing, el.ended);
   msgNodes.clear();
   msgCount = 0;
-  if (!send({ t: 'start' })) {
+  if (!send({ t: 'start', prefs })) {
     showLanding();
     return;
   }
@@ -1638,7 +1692,7 @@ el.historySearch.addEventListener('input', renderHistory);
 
 el.start.addEventListener('click', () => {
   setTab('chat');
-  if (!send({ t: 'start' })) {
+  if (!send({ t: 'start', prefs })) {
     toast('Still connecting…');
     return;
   }
@@ -1810,6 +1864,7 @@ window.addEventListener('beforeunload', () => {
 
 spawnParticles();
 syncViewport();
+renderPrefs();
 renderNotifs();
 renderFriends();
 updateFriendBadges();

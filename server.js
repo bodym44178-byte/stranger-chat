@@ -30,7 +30,8 @@ const REACTIONS = ['❤️', '😂', '🔥', '👍', '😢', '😮'];
 const REACTION_SET = new Set(REACTIONS);
 const MAX_ROOM_MSGS = 200;   // آخر ٢٠٠ رسالة في الغرفة، عشان الرياكشنز
 const TYPING_GAP_MS = 1200;  // أقصى تكرار لإشعار "بيكتب" من نفس العميل
-const SKIP_COOLDOWN_MS = 30 * 1000; // مش هنرجع نطابق نفس الشخصين على طول بعد Skip
+const SKIP_COOLDOWN_MS = 30 * 1000;
+const PREF_FALLBACK_MS = 20 * 1000; // لو مفيش توافق، بنطابق عشوائي بعد شوية // مش هنرجع نطابق نفس الشخصين على طول بعد Skip
 
 /* ------------------------------------------------------------------ */
 /* ملفات الموقع                                                        */
@@ -449,12 +450,45 @@ function recentSkip(a, b) {
   return true;
 }
 
+const LANGS = ['any', 'en', 'ar', 'fr', 'es', 'de', 'tr', 'hi'];
+const INTERESTS = ['football', 'music', 'games', 'movies', 'study', 'travel', 'art', 'tech'];
+
+function cleanPrefs(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const lang = LANGS.includes(p.lang) ? p.lang : 'any';
+  const interests = Array.isArray(p.interests)
+    ? p.interests.filter((i) => INTERESTS.includes(i)).slice(0, 8)
+    : [];
+  return { lang, interests };
+}
+
+/** نتيجة التوافق: -1 يعني لغة مختلفة تمامًا (مش بنطابقهم)، وأعلى أحسن. */
+function prefsScore(a, b) {
+  const pa = a.prefs || { lang: 'any', interests: [] };
+  const pb = b.prefs || { lang: 'any', interests: [] };
+  let score = 0;
+  if (pa.lang === pb.lang) score += 3;
+  else if (pa.lang === 'any' || pb.lang === 'any') score += 1;
+  else return -1;
+
+  const ib = new Set(pb.interests);
+  let shared = 0;
+  for (const i of pa.interests) if (ib.has(i)) shared++;
+  return score + Math.min(shared, 3);
+}
+
+function sharedInterests(a, b) {
+  const ib = new Set((b.prefs && b.prefs.interests) || []);
+  return ((a.prefs && a.prefs.interests) || []).filter((i) => ib.has(i));
+}
+
 /** بيدخّل العميل في الطابور. لو فيه حد مستني، بيتطابقوا على طول. */
 function enqueue(client) {
   if (!client.sid || !client.conn.open) return;
   if (client.status === 'chatting' || client.status === 'waiting') return;
 
   client.status = 'waiting';
+  client.waitingSince = Date.now();
   queue.push(client);
 
   clearTimeout(client.waitTimer);
@@ -496,24 +530,50 @@ function tryMatch() {
     if (!c.conn.open || c.status !== 'waiting') queue.splice(i, 1);
   }
 
+  const usable = (a, b) =>
+    a.sid && b.sid && a.sid !== b.sid
+    && !blockedPairs.has(pairKey(a.sid, b.sid))
+    && !recentSkip(a.sid, b.sid);
+
+  // أحسن توافق الأول (لغة + اهتمامات)، والباقي عشوائي زي الأول
+  let best = null;
+  let bestScore = 0;
   for (let i = 0; i < queue.length; i++) {
     for (let j = i + 1; j < queue.length; j++) {
       const a = queue[i];
       const b = queue[j];
-      if (!a.sid || !b.sid) continue;
-      if (a.sid === b.sid) continue;
-      if (blockedPairs.has(pairKey(a.sid, b.sid))) continue;
-      if (recentSkip(a.sid, b.sid)) continue;
-
-      queue.splice(j, 1);
-      queue.splice(i, 1);
-      clearTimeout(a.waitTimer);
-      clearTimeout(b.waitTimer);
-      a.waitTimer = b.waitTimer = null;
-      openRoom(a, b);
-      return tryMatch();
+      if (!usable(a, b)) continue;
+      const score = prefsScore(a, b);
+      if (score > bestScore) {
+        bestScore = score;
+        best = [i, j];
+      }
     }
   }
+
+  // مفيش توافق خالص: اللي مستني بقاله فترة بيتطابق عشوائي عادي
+  if (!best) {
+    const waited = queue.length && Date.now() - (queue[0].waitingSince || 0) > PREF_FALLBACK_MS;
+    if (!waited) return;
+    for (let i = 0; i < queue.length && !best; i++) {
+      for (let j = i + 1; j < queue.length; j++) {
+        if (usable(queue[i], queue[j])) { best = [i, j]; break; }
+      }
+    }
+    if (!best) return;
+  }
+
+  const [i, j] = best;
+  const a = queue[i];
+  const b = queue[j];
+  queue.splice(j, 1);
+  queue.splice(i, 1);
+  clearTimeout(a.waitTimer);
+  clearTimeout(b.waitTimer);
+  a.waitTimer = b.waitTimer = null;
+  openRoom(a, b);
+
+  if (queue.length > 1) tryMatch();
 }
 
 function openRoom(a, b, isFriend) {
@@ -539,8 +599,9 @@ function openRoom(a, b, isFriend) {
     country: other.country || null,
     ...(withSid && other.sid ? { sid: other.sid } : {}),
   });
-  a.send({ t: 'matched', room: room.id, you: 'a', friend: room.friend, peer: peerFor(b, room.friend) });
-  b.send({ t: 'matched', room: room.id, you: 'b', friend: room.friend, peer: peerFor(a, room.friend) });
+  const shared = sharedInterests(a, b);
+  a.send({ t: 'matched', room: room.id, you: 'a', friend: room.friend, peer: peerFor(b, room.friend), shared });
+  b.send({ t: 'matched', room: room.id, you: 'b', friend: room.friend, peer: peerFor(a, room.friend), shared });
 }
 
 
@@ -774,6 +835,7 @@ async function handleMessage(client, raw) {
 
   switch (msg.t) {
     case 'hello': {
+      client.prefs = cleanPrefs(msg.prefs);
       const wanted = sanitizeSid(msg.sid);
       const sid = wanted && !sidInUse(wanted) ? wanted : crypto.randomUUID().replace(/-/g, '');
       client.sid = sid;
@@ -803,6 +865,7 @@ async function handleMessage(client, raw) {
 
     case 'start':
       // سايبينها للتوافق: بترجّعك الطابور لو مش فيه
+      if (msg.prefs) client.prefs = cleanPrefs(msg.prefs);
       enqueue(client);
       break;
 

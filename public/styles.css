@@ -458,6 +458,52 @@ input, textarea { font-family: inherit; }
   margin-top: 30px;
 }
 
+.prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.prefs-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.prefs-label {
+  flex: none;
+  width: 68px;
+  padding-top: 6px;
+  color: var(--muted-2);
+  font-size: 11.6px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.prefs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.prefs-chip {
+  padding: 6px 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 12.2px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: color 0.16s, background 0.18s, border-color 0.18s;
+}
+
+.prefs-chip:hover { color: var(--ink); }
+
+.prefs-chip[aria-pressed='true'] {
+  color: var(--accent-2);
+  background: rgba(255, 121, 92, 0.16);
+  border-color: rgba(255, 121, 92, 0.45);
+}
+
 .hero-note {
   margin: 18px 0 0;
   color: var(--muted-2);

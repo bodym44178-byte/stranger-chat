@@ -449,6 +449,43 @@ async function runCountry() {
   demoServer = null;
 }
 
+/* ------------------------------------------------- الماتشنج باللغة والاهتمام */
+
+async function runPrefs() {
+  const A = await connect('L1');
+  const B = await connect('L2');
+  const C = await connect('L3');
+
+  send(A, { t: 'hello', sid: 'llllllll1111aaaa', prefs: { lang: 'ar', interests: ['music'] } });
+  await waitFor(A, is('hello'), 'hello');
+  send(A, { t: 'start' });
+  await waitFor(A, is('waiting'), 'waiting');
+
+  // لغة مختلفة: مش بيتطابقوا، الاتنين بيفضلوا مستنيين
+  send(B, { t: 'hello', sid: 'llllllll2222bbbb', prefs: { lang: 'en' } });
+  await waitFor(B, is('hello'), 'hello');
+  send(B, { t: 'start' });
+  await waitFor(B, is('waiting'), 'waiting B');
+  await sleep(400);
+  assert.ok(!A.inbox.some(is('matched')) && !B.inbox.some(is('matched')));
+  ok('لغة مختلفة مش بتتطابق');
+
+  // نفس اللغة + اهتمام مشترك: بيتطابقوا
+  send(C, { t: 'hello', sid: 'llllllll3333cccc', prefs: { lang: 'ar', interests: ['music', 'games'] } });
+  await waitFor(C, is('hello'), 'hello');
+  send(C, { t: 'start' });
+  const mC = await waitFor(C, is('matched'), 'matched C');
+  const mA = await waitFor(A, is('matched'), 'matched A');
+  assert.deepEqual(mA.shared, ['music']);
+  assert.deepEqual(mC.shared, ['music']);
+  ok('نفس اللغة والاهتمام المشترك بيتطابقوا وبيشوفوا المشترك');
+
+  A.ws.close();
+  B.ws.close();
+  C.ws.close();
+  await sleep(200);
+}
+
 /* --------------------------------------------------- الأصدقاء أونلاين */
 
 async function runPresence() {
@@ -709,6 +746,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runPrefs();
   await runPresence();
   await runGameFlow();
   await runIce();
