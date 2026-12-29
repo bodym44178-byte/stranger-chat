@@ -956,7 +956,7 @@ el.findNew.addEventListener('click', () => {
 
 function renderIceCats() {
   el.iceCats.replaceChildren(...iceCatalog.map((c) => {
-    const b = node('button', 'ice-cat', `${c.emoji} ${c.label}`);
+    const b = node('button', 'ice-cat', c.label);
     b.type = 'button';
     b.dataset.cat = c.id;
     b.setAttribute('role', 'tab');
@@ -979,7 +979,7 @@ function setIceQuestion(q) {
   if (!q) return;
   iceCurrent = q;
   const cat = iceCatalog.find((c) => c.id === q.cat);
-  el.iceTag.textContent = cat ? `${cat.emoji} ${cat.label}` : 'Question';
+  el.iceTag.textContent = cat ? cat.label : 'Question';
   el.iceQ.textContent = q.text;
   el.iceCard.classList.remove('ice-in');
   void el.iceCard.offsetWidth;
@@ -992,7 +992,7 @@ function addIceCard(q, mine, into) {
   const row = node('div', 'msg-row ice-row' + (mine ? ' mine' : ''));
   const card = node('div', 'ice-msg');
   const cat = iceCatalog.find((c) => c.id === q.cat);
-  card.append(node('span', 'ice-tag', cat ? `${cat.emoji} ${cat.label} question` : 'Question'));
+  card.append(node('span', 'ice-tag', cat ? `${cat.label} question` : 'Question'));
   card.append(node('p', 'ice-q', q.text));
   card.append(node('span', 'ice-from', mine ? 'You asked' : 'They asked'));
   row.append(card);
