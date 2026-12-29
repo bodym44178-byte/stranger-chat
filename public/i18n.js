@@ -420,6 +420,20 @@
     'Back to history': 'رجوع للسجل',
   });
 
+  /* ------------------------------------------------- games sheet (new) */
+  Object.assign(AR, {
+    'Get talking': 'خلينا نتكلم',
+    'Quick games': 'ألعاب سريعة',
+    'Beat their score': 'اكسر رقمه',
+    'Invite them to play': 'اعزمه يلعب',
+    'Close games': 'اقفل الألعاب',
+    'Two truths and a lie': 'حقيقتين وكدبة',
+    '20 questions': '٢٠ سؤال',
+    'Emoji story': 'قصة بالإيموجي',
+    'Nothing here yet.': 'مفيش حاجة هنا لسه.',
+    'Play': 'العب',
+  });
+
   /* Strings with numbers or names inside: matched by shape, not exactly. */
   const RULES = [
     [/^(\d+) online$/, (m, n) => `${n} متصلين`],
