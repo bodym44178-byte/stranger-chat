@@ -1677,8 +1677,6 @@ function buildQ20(s) {
         row.append(b);
       }
       parts.push(row);
-    } else {
-      parts.push(node('p', 'talk-note', 'Waiting for their question…'));
     }
   }
 
@@ -1725,7 +1723,6 @@ function buildQ20(s) {
 
     form.append(input, buttons);
     parts.push(form);
-    if (s.waiting) parts.push(node('p', 'talk-note', 'Waiting for their answer…'));
   }
 
   if (s.phase === 'over') {
