@@ -1323,6 +1323,92 @@ input, textarea { font-family: inherit; }
 
 .opener-list { display: flex; flex-direction: column; gap: 7px; }
 
+/* ice breakers */
+
+.ice-cats {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  scrollbar-width: none;
+}
+
+.ice-cats::-webkit-scrollbar { display: none; }
+
+.ice-cat {
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 12.2px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.16s, background 0.18s, border-color 0.18s;
+}
+
+.ice-cat:hover { color: var(--ink); }
+
+.ice-cat[aria-selected='true'] {
+  color: var(--accent-2);
+  background: rgba(255, 121, 92, 0.16);
+  border-color: rgba(255, 121, 92, 0.45);
+}
+
+.ice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(255, 121, 92, 0.24);
+  background: linear-gradient(160deg, rgba(255, 121, 92, 0.12), rgba(34, 37, 44, 0.92));
+  animation: ice-in 0.32s var(--ease);
+}
+
+@keyframes ice-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.ice-tag {
+  font-size: 10.4px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+
+.ice-q {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 550;
+}
+
+.ice-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: min(560px, 80vw);
+  padding: 12px 14px;
+  border-radius: 16px 16px 16px 5px;
+  border: 1px solid rgba(255, 121, 92, 0.28);
+  background: linear-gradient(160deg, rgba(255, 121, 92, 0.14), rgba(34, 37, 44, 0.95));
+}
+
+.msg-row.mine .ice-msg {
+  border-radius: 16px 16px 5px 16px;
+  border-color: rgba(255, 179, 138, 0.4);
+}
+
+.ice-msg .ice-q { font-size: 14.6px; }
+
+.ice-from { color: var(--muted); font-size: 11.4px; }
+
 .opener {
   padding: 10px 13px;
   border: 1px solid var(--line);

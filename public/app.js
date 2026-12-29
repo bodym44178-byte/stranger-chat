@@ -55,8 +55,13 @@ const el = {
   messages: $('messages'),
   messagesInner: $('messages-inner'),
   openers: $('openers'),
-  openerList: $('opener-list'),
   shuffle: $('shuffle'),
+  iceBtn: $('ice-btn'),
+  iceCats: $('ice-cats'),
+  iceCard: $('ice-card'),
+  iceTag: $('ice-tag'),
+  iceQ: $('ice-q'),
+  iceSend: $('ice-send'),
   typing: $('typing'),
   ended: $('ended'),
   endedCopy: $('ended-copy'),
@@ -137,27 +142,6 @@ const GAME_TITLES = {
 
 const RPS_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
 
-const OPENERS = [
-  'Night owl or early riser?',
-  'What’s the best thing you ate this week?',
-  'If you could teleport anywhere right now, where would you go?',
-  'What are you supposed to be doing right now?',
-  'Coffee person or tea person?',
-  'What’s the last song you played?',
-  'Beach or mountains?',
-  'What’s something small that made your day today?',
-  'Free afternoon tomorrow: what do you do with it?',
-  'Cats or dogs?',
-  'What’s a show you would happily rewatch?',
-  'Sweet or salty?',
-  'What’s your most useless talent?',
-  'Rain or sunshine?',
-  'Best city you’ve ever been to?',
-  'One thing you want to learn this year?',
-  'Would you rather always be early or always be late?',
-  'What’s your comfort food?',
-];
-
 let socket = null;
 let phase = 'landing';        // landing | search | chat
 let tab = 'chat';
@@ -170,6 +154,9 @@ let typingTimer = null;
 let lastTypingSent = 0;
 let selectedReason = null;
 let stickers = [];
+let iceCatalog = [];
+let iceCat = 'random';
+let iceCurrent = null;
 let gameType = null;
 let gameView = null;
 
@@ -449,6 +436,10 @@ function handle(msg) {
         stickers = msg.stickers;
         renderStickers();
       }
+      if (Array.isArray(msg.ice)) {
+        iceCatalog = msg.ice;
+        renderIceCats();
+      }
       break;
 
     case 'stats':
@@ -482,6 +473,19 @@ function handle(msg) {
 
     case 'typing':
       showTyping();
+      break;
+
+    case 'ice_preview':
+      if (Array.isArray(msg.categories) && msg.categories.length && !iceCatalog.length) {
+        iceCatalog = msg.categories;
+        renderIceCats();
+      }
+      setIceQuestion(msg.q);
+      break;
+
+    case 'ice':
+      addIceCard(msg.q, msg.mine === true);
+      record('i', msg.q.text, msg.mine === true);
       break;
 
     case 'game':
@@ -882,7 +886,9 @@ function showChat(country, isFriend, sid) {
   el.input.value = '';
   el.input.style.height = 'auto';
   startSession(country);
-  newOpeners();
+  iceCurrent = null;
+  el.iceQ.textContent = 'Picking a question…';
+  requestIce();
   renderPhase();
   if (tab !== 'chat') setTab('chat');
   setTimeout(() => { if (phase === 'chat') el.input.focus(); }, 40);
@@ -939,35 +945,72 @@ el.findNew.addEventListener('click', () => {
 
 /* --------------------------------------------------------------- openers */
 
-let openersShown = [];
-
-function currentOpeners() { return openersShown; }
-
-function newOpeners() {
-  const pool = OPENERS.filter((o) => !currentOpeners().includes(o));
-  const picked = [];
-  while (picked.length < 3 && pool.length) {
-    picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-  }
-  renderOpeners(picked);
-}
-
-function renderOpeners(list) {
-  openersShown = list || openersShown;
-  el.openerList.replaceChildren(...openersShown.map((text) => {
-    const b = node('button', 'opener', text);
+function renderIceCats() {
+  el.iceCats.replaceChildren(...iceCatalog.map((c) => {
+    const b = node('button', 'ice-cat', `${c.emoji} ${c.label}`);
     b.type = 'button';
+    b.dataset.cat = c.id;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(c.id === iceCat));
     b.addEventListener('click', () => {
-      el.input.value = text;
-      el.input.focus();
-      el.input.style.height = 'auto';
-      el.input.style.height = Math.min(el.input.scrollHeight, 120) + 'px';
+      iceCat = c.id;
+      renderIceCats();
+      requestIce();
     });
     return b;
   }));
 }
 
-el.shuffle.addEventListener('click', newOpeners);
+function requestIce() {
+  if (phase !== 'chat') return;
+  send({ t: 'ice', action: 'next', category: iceCat });
+}
+
+function setIceQuestion(q) {
+  if (!q) return;
+  iceCurrent = q;
+  const cat = iceCatalog.find((c) => c.id === q.cat);
+  el.iceTag.textContent = cat ? `${cat.emoji} ${cat.label}` : 'Question';
+  el.iceQ.textContent = q.text;
+  el.iceCard.classList.remove('ice-in');
+  void el.iceCard.offsetWidth;
+  el.iceCard.classList.add('ice-in');
+}
+
+function addIceCard(q, mine, into) {
+  if (!q) return;
+  const target = into || el.messagesInner;
+  const row = node('div', 'msg-row ice-row' + (mine ? ' mine' : ''));
+  const card = node('div', 'ice-msg');
+  const cat = iceCatalog.find((c) => c.id === q.cat);
+  card.append(node('span', 'ice-tag', cat ? `${cat.emoji} ${cat.label} question` : 'Question'));
+  card.append(node('p', 'ice-q', q.text));
+  card.append(node('span', 'ice-from', mine ? 'You asked' : 'They asked'));
+  row.append(card);
+  target.append(row);
+  if (!into) {
+    msgCount++;
+    el.openers.hidden = true;
+    scrollDown();
+  }
+}
+
+el.shuffle.addEventListener('click', () => {
+  requestIce();
+});
+
+el.iceSend.addEventListener('click', () => {
+  if (!iceCurrent || phase !== 'chat') return;
+  send({ t: 'ice', action: 'send', id: iceCurrent.id });
+  requestIce();
+});
+
+el.iceBtn.addEventListener('click', () => {
+  if (phase !== 'chat') return;
+  el.openers.hidden = false;
+  requestIce();
+  el.openers.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
 
 /* ----------------------------------------------------------------- games */
 
@@ -1342,6 +1385,15 @@ function openHistoryItem(item) {
 
   el.historyMessages.replaceChildren();
   for (const m of item.msgs) {
+    if (m.k === 'i') {
+      const row = node('div', 'msg-row ice-row' + (m.m ? ' mine' : ''));
+      const card = node('div', 'ice-msg');
+      card.append(node('span', 'ice-tag', 'Question'));
+      card.append(node('p', 'ice-q', m.v));
+      row.append(card);
+      el.historyMessages.append(row);
+      continue;
+    }
     addMessage({
       kind: m.k === 's' ? 'sticker' : 'text',
       value: m.v,
@@ -1538,7 +1590,6 @@ window.addEventListener('beforeunload', () => {
 
 spawnParticles();
 syncViewport();
-newOpeners();
 renderFriends();
 updateFriendBadges();
 setTab('chat');

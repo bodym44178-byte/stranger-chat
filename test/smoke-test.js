@@ -440,6 +440,63 @@ async function runCountry() {
   demoServer = null;
 }
 
+/* ---------------------------------------------------------- الـ ice breakers */
+
+async function runIce() {
+  const A = await connect('I1');
+  const B = await connect('I2');
+  send(A, { t: 'hello', sid: 'iiiiiiii1111aaaa' });
+  const hello = await waitFor(A, is('hello'), 'hello');
+  assert.ok(Array.isArray(hello.ice) && hello.ice.length === 7);
+  assert.ok(hello.ice.every((c) => c.id && c.label && c.count > 0));
+  ok('سبع أنواع أسئلة بتوصل مع الـ hello');
+
+  send(B, { t: 'hello', sid: 'iiiiiiii2222bbbb' });
+  await waitFor(B, is('hello'), 'hello');
+  await waitFor(A, is('matched'), 'matched');
+  await waitFor(B, is('matched'), 'matched');
+
+  send(A, { t: 'ice', action: 'next', category: 'funny' });
+  const preview = await waitFor(A, is('ice_preview'), 'preview');
+  assert.equal(preview.q.cat, 'funny');
+  assert.ok(preview.q.text.length > 10);
+  await sleep(200);
+  assert.ok(!B.inbox.some(is('ice_preview')), 'المعاينة تبقى لصاحبها بس');
+  ok('معاينة السؤال بتيجي للي طلبها بس');
+
+  send(A, { t: 'ice', action: 'send', id: preview.q.id });
+  const sentA = await waitFor(A, is('ice'), 'ice A');
+  const sentB = await waitFor(B, is('ice'), 'ice B');
+  assert.equal(sentA.q.id, preview.q.id);
+  assert.equal(sentB.q.id, preview.q.id);
+  assert.equal(sentA.mine, true);
+  assert.equal(sentB.mine, false);
+  ok('السؤال بيوصل للطرفين في نفس اللحظة');
+
+  // مش بيتكرر: نبعت كام سؤال ونشوف إن اللي جاي جديد
+  const used = new Set([preview.q.id]);
+  for (let i = 0; i < 4; i++) {
+    await sleep(320);   // المعاينة ليها ليميت خفيف على السيرفر
+    send(A, { t: 'ice', action: 'next', category: 'funny' });
+    const p = await waitFor(A, is('ice_preview'), 'preview ' + i);
+    assert.ok(!used.has(p.q.id), 'السؤال ميتكررش');
+    used.add(p.q.id);
+    send(A, { t: 'ice', action: 'send', id: p.q.id });
+    await waitFor(A, is('ice'), 'ice A ' + i);
+    await waitFor(B, is('ice'), 'ice B ' + i);
+  }
+  ok('مفيش سؤال بيتكرر في نفس الشات');
+
+  send(A, { t: 'ice', action: 'send', id: 'nope-999' });
+  await sleep(200);
+  assert.ok(!A.inbox.some(is('ice')) && !B.inbox.some(is('ice')));
+  ok('سؤال مش موجود بيترفض');
+
+  A.ws.close();
+  B.ws.close();
+  await sleep(200);
+}
+
 /* ------------------------------------------------------------- الرياكشنز */
 
 async function runReactions() {
@@ -521,6 +578,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runIce();
   await runReactions();
   await runFriends();
   await runCountry();

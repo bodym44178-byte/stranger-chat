@@ -18,6 +18,7 @@ const path = require('node:path');
 const { inspectMessage } = require('./lib/filter');
 const { GAMES, isGame } = require('./lib/games');
 const { getSticker, stickerCatalog } = require('./lib/stickers');
+const icebreakers = require('./lib/icebreakers');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -524,6 +525,7 @@ function openRoom(a, b, isFriend) {
     offers: { a: false, b: false },
     msgs: [],      // { id, side, kind, value, reactions:{a,b} } — في الذاكرة بس
     msgSeq: 0,
+    recentIce: [], // آخر أسئلة اتسألت في الغرفة، عشان ميتكررش السؤال
   };
   a.room = room;
   b.room = room;
@@ -686,7 +688,7 @@ async function handleMessage(client, raw) {
       }
       if (!client.conn.open) return;
 
-      client.send({ t: 'hello', sid, stickers: stickerCatalog() });
+      client.send({ t: 'hello', sid, stickers: stickerCatalog(), ice: icebreakers.catalog() });
       client.send({ t: 'stats', online: clients.size, waiting: countWaiting() });
 
       // مطابقة أوتوماتيك: مفيش زرار Start.
@@ -771,6 +773,38 @@ async function handleMessage(client, raw) {
 
       entry.reactions[side] = entry.reactions[side] === emoji ? null : emoji;
       sendReactions(room, entry);
+      break;
+    }
+
+    case 'ice': {
+      if (client.status !== 'chatting' || !client.room) return;
+      const room = client.room;
+      const other = room.a === client ? room.b : room.a;
+      const action = typeof msg.action === 'string' ? msg.action : 'next';
+
+      if (action === 'next') {
+        // معاينة بس، مش رسالة في الشات: ليها ليميت خفيف لوحدها
+        const now = Date.now();
+        if (now - (client.lastIceAt || 0) < 250) return;
+        client.lastIceAt = now;
+        const q = icebreakers.pickQuestion(msg.category, room.recentIce);
+        client.send({ t: 'ice_preview', q, categories: icebreakers.catalog() });
+        return;
+      }
+
+      if (action === 'send') {
+        const q = icebreakers.getQuestion(typeof msg.id === 'string' ? msg.id : '');
+        if (!q) return;
+        if (!bumpRate(client)) {
+          client.send({ t: 'notice', code: 'slow_down' });
+          return;
+        }
+        room.recentIce.push(q.id);
+        if (room.recentIce.length > 40) room.recentIce.shift();
+        client.send({ t: 'ice', q, mine: true });
+        other.send({ t: 'ice', q, mine: false });
+        return;
+      }
       break;
     }
 

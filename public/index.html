@@ -170,6 +170,9 @@
         </div>
 
         <div class="chat-actions">
+          <button class="icon-btn" id="ice-btn" type="button" title="Ice breakers" aria-label="Ice breakers">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M5.5 6.5l2.8 2.8M15.7 14.7l2.8 2.8M3 12h4M17 12h4M5.5 17.5l2.8-2.8M15.7 9.3l2.8-2.8"/></svg>
+          </button>
           <button class="icon-btn keep" id="keep" type="button" aria-pressed="false" title="Keep in touch" aria-label="Keep in touch">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 20.3 4.6 13a4.7 4.7 0 0 1 6.6-6.7l.8.8.8-.8A4.7 4.7 0 0 1 19.4 13L12 20.3Z"/>
@@ -210,10 +213,18 @@
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7M21 16v5h-5M14 14l7 7M3 8V3h5M10 10 3 3"/>
                 </svg>
-                Shuffle
+                Next
               </button>
             </div>
-            <div class="opener-list" id="opener-list"></div>
+            <div class="ice-cats" id="ice-cats" role="tablist" aria-label="Question categories"></div>
+            <div class="ice-card" id="ice-card">
+              <span class="ice-tag" id="ice-tag">Random</span>
+              <p class="ice-q" id="ice-q">Picking a question…</p>
+              <button class="btn btn-primary btn-sm" id="ice-send" type="button">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
+                Send to chat
+              </button>
+            </div>
           </div>
           <div class="typing" id="typing" hidden aria-live="polite"><span></span><span></span><span></span></div>
 
