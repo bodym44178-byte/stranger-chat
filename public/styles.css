@@ -1923,6 +1923,245 @@ button.talk-line:hover { border-color: rgba(255, 121, 92, 0.5); background: rgba
 
 .note.warn { color: var(--accent-2); }
 
+/* ------------------------------------ score games (beat their score) */
+
+.duel-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.duel-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.duel-scores {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.duel-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  touch-action: manipulation;
+}
+
+.pulse-track {
+  position: relative;
+  width: min(340px, 84vw);
+  height: 46px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pulse-zone {
+  position: absolute;
+  left: 40%;
+  width: 20%;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 121, 92, 0.18);
+  border-left: 1px solid rgba(255, 121, 92, 0.35);
+  border-right: 1px solid rgba(255, 121, 92, 0.35);
+}
+
+.pulse-mark {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.pour-glass {
+  position: relative;
+  width: min(104px, 40vw);
+  height: 176px;
+  border: 2px solid var(--line-2);
+  border-top: none;
+  border-radius: 0 0 14px 14px;
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.pour-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  background: linear-gradient(180deg, rgba(255, 121, 92, 0.75), rgba(255, 121, 92, 0.4));
+}
+
+.pour-target {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed rgba(255, 255, 255, 0.55);
+}
+
+.quick-pad,
+.clock-pad {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(300px, 84vw);
+  height: 128px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.quick-pad.go {
+  background: rgba(255, 121, 92, 0.22);
+  border-color: rgba(255, 121, 92, 0.6);
+}
+
+.halves-bar {
+  position: relative;
+  width: min(320px, 84vw);
+  height: 48px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.halves-cut {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: rgba(255, 121, 92, 0.9);
+}
+
+.dodge-field {
+  position: relative;
+  width: min(340px, 84vw);
+  height: 132px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dodge-runner {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  border-radius: 50%;
+  background: rgba(255, 121, 92, 0.85);
+  transition: transform 0.1s linear;
+}
+
+.dodge-runner.up { transform: translateY(-34px); }
+
+.dodge-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.flash-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: min(232px, 64vw);
+}
+
+.flash-cell {
+  aspect-ratio: 1;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: background 0.08s linear, border-color 0.08s linear;
+}
+
+.flash-cell.lit {
+  background: rgba(255, 121, 92, 0.75);
+  border-color: rgba(255, 121, 92, 0.9);
+}
+
+.bounce-lane {
+  position: relative;
+  width: min(340px, 84vw);
+  height: 64px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.bounce-bull {
+  position: absolute;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid rgba(255, 121, 92, 0.7);
+  border-radius: 50%;
+}
+
+.bounce-ball {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: left 0.35s var(--ease);
+}
+
+.bounce-meter {
+  width: min(340px, 84vw);
+  height: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+.bounce-power {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, rgba(255, 121, 92, 0.5), rgba(255, 121, 92, 0.95));
+}
+
 /* photos */
 
 .bubble.photo {

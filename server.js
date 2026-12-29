@@ -759,6 +759,14 @@ const ROUND_WINNER = {
   battle: (s) => s.winner,
   pairs: (s) => s.winner,
   hunt: (s) => s.winner,
+  pulse: (s) => s.winner,
+  pour: (s) => s.winner,
+  quick: (s) => s.winner,
+  clock: (s) => s.winner,
+  halves: (s) => s.winner,
+  dodge: (s) => s.winner,
+  flash: (s) => s.winner,
+  bounce: (s) => s.winner,
 };
 
 function handleGame(client, msg) {

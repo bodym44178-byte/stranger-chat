@@ -183,6 +183,14 @@ const GAME_TITLES = {
   battle: 'Sea battle',
   pairs: 'Find the pairs',
   hunt: 'Number hunt',
+  pulse: 'Pulse',
+  pour: 'Pour',
+  quick: 'Quick draw',
+  clock: 'Stop the clock',
+  halves: 'Halves',
+  dodge: 'Dodge line',
+  flash: 'Flash pattern',
+  bounce: 'Bounce shot',
 };
 
 const RPS_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
@@ -1481,7 +1489,402 @@ function statusLine(type, s) {
     if (s.done) return s.winner === 'draw' ? 'It’s a draw' : s.winner === 'me' ? 'You won 🎉' : 'They won';
     return s.turn === 'me' ? 'Your pick' : 'Their pick';
   }
+  if (DUEL_GAMES.includes(type)) {
+    if (s.phase === 'result') {
+      return s.winner === 'draw' ? 'It’s a draw' : s.winner === 'me' ? 'You won 🎉' : 'They won';
+    }
+    return s.turn === 'me' ? 'Your turn — play it' : 'They are playing…';
+  }
   return '';
+}
+
+/* --------------------------------------- ألعاب السكور (اكسر رقمه) */
+
+const DUEL_GAMES = ['pulse', 'pour', 'quick', 'clock', 'halves', 'dodge', 'flash', 'bounce'];
+
+function duelVerdict(s) {
+  if (s.winner === 'draw') return 'Same number — nobody takes the round.';
+  if (s.winner === 'me') return 'Your number holds.';
+  return 'They beat it.';
+}
+
+function duelStartButton(stage, type, onStart) {
+  const go = node('button', 'btn btn-primary btn-sm', 'Start');
+  go.type = 'button';
+  go.addEventListener('click', () => {
+    go.remove();
+    onStart();
+  });
+  stage.append(go);
+}
+
+/* مرة واحدة بس: أي لعبة بتبلّغ السكور مرة واحدة وبس */
+function duelOnce(fn) {
+  let sent = false;
+  return (value) => {
+    if (sent) return;
+    sent = true;
+    fn(Math.max(0, Math.round(value)));
+  };
+}
+
+/* ------------------------------------------------------------ نبض */
+function runPulse(stage, done) {
+  const track = node('div', 'pulse-track');
+  track.append(node('div', 'pulse-zone'), node('div', 'pulse-mark'));
+  const mark = track.lastChild;
+  const hint = node('p', 'duel-hint', 'Tap when the marker is in the light. Five taps.');
+  stage.append(track, hint);
+  let pos = 0;
+  let dir = 1;
+  let taps = 0;
+  let total = 0;
+  let raf = 0;
+  let live = true;
+  const step = () => {
+    if (!live) return;
+    pos += dir * 1.7;
+    if (pos >= 100) { pos = 100; dir = -1; }
+    if (pos <= 0) { pos = 0; dir = 1; }
+    mark.style.left = pos + '%';
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  track.addEventListener('pointerdown', () => {
+    if (!live) return;
+    total += Math.max(0, 100 - Math.abs(pos - 50) * 4);
+    taps += 1;
+    if (taps >= 5) {
+      live = false;
+      cancelAnimationFrame(raf);
+      hint.textContent = 'Done';
+      setTimeout(() => done(total / 5), 400);
+      return;
+    }
+    hint.textContent = `${taps} of 5`;
+  });
+}
+
+/* ------------------------------------------------------------ صب */
+function runPour(stage, done) {
+  const target = 32 + Math.round(Math.random() * 42);
+  const glass = node('div', 'pour-glass');
+  const fill = node('div', 'pour-fill');
+  const line = node('div', 'pour-target');
+  line.style.bottom = target + '%';
+  glass.append(fill, line);
+  const hint = node('p', 'duel-hint', 'Hold to pour. Let go at the line.');
+  stage.append(glass, hint);
+  let level = 0;
+  let raf = 0;
+  let holding = false;
+  let over = false;
+  const finish = () => {
+    if (over) return;
+    over = true;
+    cancelAnimationFrame(raf);
+    const off = Math.abs(level - target);
+    hint.textContent = off < 3 ? 'Dead on' : `${Math.round(off)}% off`;
+    setTimeout(() => done(100 - off * 3), 550);
+  };
+  const tick = () => {
+    if (!holding) return;
+    level = Math.min(100, level + 1.4);
+    fill.style.height = level + '%';
+    if (level >= 100) { holding = false; finish(); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  glass.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (holding || over) return;
+    holding = true;
+    raf = requestAnimationFrame(tick);
+  });
+  const release = () => {
+    if (!holding) return;
+    holding = false;
+    finish();
+  };
+  glass.addEventListener('pointerup', release);
+  glass.addEventListener('pointerleave', release);
+  glass.addEventListener('pointercancel', release);
+}
+
+/* ------------------------------------------------------ سحب سريع */
+function runQuick(stage, done) {
+  const pad = node('div', 'quick-pad', 'Wait for it…');
+  const hint = node('p', 'duel-hint', 'Tap the moment it says DRAW.');
+  stage.append(pad, hint);
+  let armed = false;
+  let over = false;
+  let t0 = 0;
+  const timer = setTimeout(() => {
+    armed = true;
+    t0 = performance.now();
+    pad.textContent = 'DRAW!';
+    pad.classList.add('go');
+  }, 1300 + Math.random() * 2200);
+  pad.addEventListener('pointerdown', () => {
+    if (over) return;
+    over = true;
+    if (!armed) {
+      clearTimeout(timer);
+      pad.textContent = 'Too soon';
+      hint.textContent = 'You moved before DRAW.';
+      setTimeout(() => done(0), 700);
+      return;
+    }
+    const ms = performance.now() - t0;
+    pad.textContent = `${Math.round(ms)} ms`;
+    hint.textContent = ms < 180 ? 'Lightning' : ms < 300 ? 'Quick' : 'Slow hand';
+    setTimeout(() => done(100 - (ms - 170) / 6), 550);
+  });
+}
+
+/* ------------------------------------------------ وقّف الساعة */
+function runClock(stage, done) {
+  const pad = node('div', 'clock-pad', 'Stop at exactly 10.00s');
+  const btn = node('button', 'btn btn-primary btn-sm', 'Start');
+  btn.type = 'button';
+  const hint = node('p', 'duel-hint', 'No timer on screen. Count in your head.');
+  stage.append(pad, btn, hint);
+  let running = false;
+  let t0 = 0;
+  btn.addEventListener('click', () => {
+    if (!running) {
+      running = true;
+      t0 = performance.now();
+      pad.textContent = 'Counting…';
+      btn.textContent = 'Stop';
+      return;
+    }
+    const secs = (performance.now() - t0) / 1000;
+    running = false;
+    btn.remove();
+    pad.textContent = `${secs.toFixed(2)}s`;
+    hint.textContent = `${secs > 10 ? 'Late' : 'Early'} by ${Math.abs(secs - 10).toFixed(2)}s`;
+    setTimeout(() => done(100 - Math.abs(secs - 10) * 25), 650);
+  });
+}
+
+/* ------------------------------------------------------------ نص */
+function runHalves(stage, done) {
+  const bar = node('div', 'halves-bar');
+  const cut = node('div', 'halves-cut');
+  bar.append(cut);
+  const hint = node('p', 'duel-hint', 'Tap where half of the bar is.');
+  let pct = null;
+  bar.addEventListener('pointerdown', (e) => {
+    const r = bar.getBoundingClientRect();
+    pct = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    cut.style.left = pct + '%';
+    hint.textContent = `${Math.round(pct)}% — lock it in`;
+  });
+  const lock = node('button', 'btn btn-primary btn-sm', 'Lock it in');
+  lock.type = 'button';
+  lock.addEventListener('click', () => {
+    if (pct === null) {
+      hint.textContent = 'Tap the bar first.';
+      return;
+    }
+    const off = Math.abs(pct - 50);
+    lock.remove();
+    hint.textContent = off < 1 ? 'Perfect half' : `${(off * 2).toFixed(0)}% off`;
+    setTimeout(() => done(100 - off * 4), 600);
+  });
+  stage.append(bar, hint, lock);
+}
+
+/* ------------------------------------------------------ اتجنب الخط */
+function runDodge(stage, done) {
+  const field = node('div', 'dodge-field');
+  const runner = node('div', 'dodge-runner');
+  const line = node('div', 'dodge-line');
+  field.append(runner, line);
+  const hint = node('p', 'duel-hint', 'Tap to jump the line. One miss ends it.');
+  stage.append(field, hint);
+  let x = 0;
+  let dir = 1;
+  let jumps = 0;
+  let jumpFrames = 0;
+  let raf = 0;
+  let live = true;
+  const step = () => {
+    if (!live) return;
+    const prev = x;
+    x += dir * 2.7;
+    if (x >= 100) { x = 100; dir = -1; }
+    if (x <= 0) { x = 0; dir = 1; }
+    line.style.left = x + '%';
+    if (jumpFrames > 0) {
+      jumpFrames -= 1;
+      if (jumpFrames === 0) runner.classList.remove('up');
+    }
+    if ((prev - 50) * (x - 50) <= 0) {
+      if (jumpFrames > 0) {
+        jumps += 1;
+        hint.textContent = `${jumps} dodged`;
+      } else {
+        live = false;
+        cancelAnimationFrame(raf);
+        hint.textContent = jumps === 1 ? '1 dodge' : `${jumps} dodged`;
+        setTimeout(() => done(jumps), 500);
+        return;
+      }
+    }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  const jump = () => {
+    if (!live) return;
+    if (jumpFrames > 0) return;
+    jumpFrames = 16;
+    runner.classList.add('up');
+  };
+  field.addEventListener('pointerdown', jump);
+}
+
+/* ---------------------------------------------------- لمعة متكررة */
+function runFlash(stage, done) {
+  const grid = node('div', 'flash-grid');
+  const cells = [];
+  for (let i = 0; i < 9; i += 1) {
+    const c = node('div', 'flash-cell');
+    grid.append(c);
+    cells.push(c);
+  }
+  const hint = node('p', 'duel-hint', 'Watch the pattern, then tap it back.');
+  stage.append(grid, hint);
+  let seq = [];
+  let step = 0;
+  let showing = true;
+  let level = 0;
+  let over = false;
+  const lit = (i) => new Promise((resolve) => {
+    cells[i].classList.add('lit');
+    setTimeout(() => {
+      cells[i].classList.remove('lit');
+      setTimeout(resolve, 150);
+    }, 360);
+  });
+  const playSeq = async () => {
+    showing = true;
+    hint.textContent = 'Watch…';
+    for (const i of seq) {
+      if (over) return;
+      await lit(i);
+    }
+    showing = false;
+    step = 0;
+    hint.textContent = `Repeat ${seq.length}`;
+  };
+  const grow = async () => {
+    if (over) return;
+    level += 1;
+    seq = seq.concat([Math.floor(Math.random() * 9)]);
+    await playSeq();
+  };
+  const fail = () => {
+    over = true;
+    hint.textContent = level <= 1 ? 'Missed the first one' : `You got ${level - 1} in a row`;
+    setTimeout(() => done(level - 1), 600);
+  };
+  cells.forEach((c, i) => c.addEventListener('pointerdown', () => {
+    if (showing || over) return;
+    if (seq[step] !== i) {
+      fail();
+      return;
+    }
+    cells[i].classList.add('lit');
+    setTimeout(() => cells[i].classList.remove('lit'), 180);
+    step += 1;
+    if (step >= seq.length) {
+      showing = true;
+      setTimeout(() => grow(), 420);
+    }
+  }));
+  grow();
+}
+
+/* ------------------------------------------------------ طلقة مرتدة */
+function runBounce(stage, done) {
+  const target = 24 + Math.round(Math.random() * 52);
+  const lane = node('div', 'bounce-lane');
+  const bull = node('div', 'bounce-bull');
+  bull.style.left = target + '%';
+  const ball = node('div', 'bounce-ball');
+  lane.append(bull, ball);
+  const meter = node('div', 'bounce-meter');
+  const power = node('div', 'bounce-power');
+  meter.append(power);
+  const hint = node('p', 'duel-hint', 'Tap to stop the power. Land on the ring.');
+  stage.append(lane, meter, hint);
+  let p = 0;
+  let dir = 1;
+  let raf = 0;
+  let over = false;
+  const tick = () => {
+    if (over) return;
+    p += dir * 2.1;
+    if (p >= 100) { p = 100; dir = -1; }
+    if (p <= 0) { p = 0; dir = 1; }
+    power.style.width = p + '%';
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  stage.addEventListener('pointerdown', () => {
+    if (over) return;
+    over = true;
+    cancelAnimationFrame(raf);
+    ball.style.left = p + '%';
+    const off = Math.abs(p - target);
+    hint.textContent = off < 5 ? 'Bullseye' : `${Math.round(off)} off`;
+    setTimeout(() => done(100 - off * 3), 700);
+  });
+}
+
+const DUEL_RUNNERS = {
+  pulse: runPulse,
+  pour: runPour,
+  quick: runQuick,
+  clock: runClock,
+  halves: runHalves,
+  dodge: runDodge,
+  flash: runFlash,
+  bounce: runBounce,
+};
+
+function buildDuel(type, s) {
+  const wrap = node('div', 'duel-wrap');
+  const parts = [wrap];
+
+  if (s.phase === 'result') {
+    wrap.append(node('div', 'duel-scores', `You ${s.mine} — ${s.theirs} Them`));
+    wrap.append(node('p', 'duel-hint', duelVerdict(s)));
+    return withNewGame(parts, s);
+  }
+
+  if (s.turn === 'them') {
+    wrap.append(node('p', 'duel-hint', s.mine === null
+      ? 'They are playing…'
+      : `You scored ${s.mine}. They are playing…`));
+    return withNewGame(parts, s);
+  }
+
+  if (s.theirs !== null) {
+    wrap.append(node('p', 'duel-hint', `They scored ${s.theirs}. Beat it.`));
+  } else {
+    wrap.append(node('p', 'duel-hint', 'You go first.'));
+  }
+
+  const stage = node('div', 'duel-stage');
+  wrap.append(stage);
+  const report = duelOnce((value) => {
+    stage.replaceChildren(node('p', 'duel-hint', `You scored ${value}. Waiting for them…`));
+    gameAction('score', { value });
+  });
+  duelStartButton(stage, type, () => DUEL_RUNNERS[type](stage, report));
+  return withNewGame(parts, s);
 }
 
 function buildGame(type, s) {
@@ -1497,6 +1900,7 @@ function buildGame(type, s) {
   if (type === 'battle') return buildBattle(s);
   if (type === 'pairs') return buildPairs(s);
   if (type === 'hunt') return buildHunt(s);
+  if (DUEL_GAMES.includes(type)) return buildDuel(type, s);
   return [];
 }
 

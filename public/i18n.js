@@ -452,6 +452,36 @@
     'They sank you': 'غرّقوك',
   });
 
+  /* ------------------------------------------- score games (new) */
+  Object.assign(AR, {
+    'Pulse': 'نبض',
+    'Pour': 'صب',
+    'Quick draw': 'سحب سريع',
+    'Stop the clock': 'وقّف الساعة',
+    'Halves': 'النص',
+    'Dodge line': 'اتجنب الخط',
+    'Flash pattern': 'لمعة متكررة',
+    'Bounce shot': 'طلقة مرتدة',
+    'Your turn — play it': 'دورك — العبها',
+    'They are playing…': 'هو بيلعب…',
+    'You go first.': 'انت الأول.',
+    'Start': 'ابدأ',
+    'Stop': 'وقّف',
+    'Lock it in': 'ثبّتها',
+    'Done': 'خلص',
+    'They beat it.': 'هو كسر رقمك.',
+    'Your number holds.': 'رقمك صمد.',
+    'Same number — nobody takes the round.': 'نفس الرقم — محدش خد الجولة.',
+    'Tap when the marker is in the light. Five taps.': 'دوس لما العلامة تبقى في النور. خمس دوسات.',
+    'Hold to pour. Let go at the line.': 'اضغط تصب. سيب عند الخط.',
+    'Tap the moment it says DRAW.': 'دوس أول ما يظهر DRAW.',
+    'No timer on screen. Count in your head.': 'مفيش عداد على الشاشة. عد في دماغك.',
+    'Tap where half of the bar is.': 'دوس عند نص الشريط.',
+    'Tap to jump the line. One miss ends it.': 'دوس تنط فوق الخط. أول غلطة تخلص.',
+    'Watch the pattern, then tap it back.': 'بص على الترتيب وكرره.',
+    'Tap to stop the power. Land on the ring.': 'دوس توقف القوة. نزّل على الحلقة.',
+  });
+
   /* Strings with numbers or names inside: matched by shape, not exactly. */
   const RULES = [
     [/^(\d+) online$/, (m, n) => `${n} متصلين`],
@@ -475,6 +505,10 @@
     [/^You both like (.+)\.$/, (m, list) => `انتوا الاتنين بتحبوا ${list}.`],
     [/^(\d+) of (\d+)$/, (m, a, b) => `${a} من ${b}`],
     [/^(\d+) of (\d+) pairs$/, (m, a, b) => `${a} من ${b} أزواج`],
+    [/^You scored (\d+)\. Beat it\.$/, (m, n) => `انت جبت ${n}. اكسرها.`],
+    [/^You scored (\d+)\. Waiting for them…$/, (m, n) => `انت جبت ${n}. مستنيينه…`],
+    [/^They scored (\d+)\. Beat it\.$/, (m, n) => `هو جاب ${n}. اكسرها.`],
+    [/^You (\d+) — (\d+) Them$/, (m, a, b) => `انت ${a} — هو ${b}`],
     [/^Find (\d+)$/, (m, n) => `هات ${n}`],
     [/^(\d+) left$/, (m, n) => `فاضل ${n}`],
     [/^Their sea · (\d+) left$/, (m, n) => `بحرهم · فاضل ${n}`],

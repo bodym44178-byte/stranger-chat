@@ -217,6 +217,83 @@ async function runMatching() {
 
 /* --------------------------------------------------------------- الألعاب */
 
+/* ------------------------------------------- ألعاب السكور (اكسر رقمه) */
+
+async function runScoreGames(E, F) {
+  const pulse = await inviteGame(E, F, 'pulse');
+  assert.equal(pulse.a.game, 'pulse');
+  assert.equal(pulse.a.state.phase, 'play');
+  assert.equal(pulse.a.state.max, 100);
+  assert.equal(pulse.a.state.mine, null);
+  assert.equal(pulse.a.state.turn, 'me');
+  assert.equal(pulse.b.state.turn, 'them');
+  ok('نبض: اللعبة بتفتح بمحاولة واحدة لكل واحد، واللي عزم بيبدأ');
+
+  send(F, { t: 'game', game: 'pulse', action: 'score', value: 60 });
+  assert.equal((await waitFor(F, is('notice'), 'pulse turn')).code, 'game_turn');
+  ok('نبض: مينفعش تسجل سكور في دور مش دورك');
+
+  send(E, { t: 'game', game: 'pulse', action: 'score', value: 150 });
+  assert.equal((await waitFor(E, is('notice'), 'pulse range')).code, 'game_score');
+  ok('نبض: سكور بره المدى بيترفض');
+
+  send(E, { t: 'game', game: 'pulse', action: 'score', value: 70 });
+  const afterFirst = await both(E, F, 'pulse first');
+  assert.equal(afterFirst.a.state.mine, 70);
+  assert.equal(afterFirst.a.state.theirs, null);
+  assert.equal(afterFirst.a.state.turn, 'them');
+  assert.equal(afterFirst.b.state.theirs, 70);
+  ok('نبض: السكور بيتسجل والدور بيروح للتاني');
+
+  send(F, { t: 'game', game: 'pulse', action: 'score', value: 88 });
+  const decided = await both(E, F, 'pulse result');
+  assert.equal(decided.a.state.phase, 'result');
+  assert.equal(decided.a.state.winner, 'them');
+  assert.equal(decided.a.state.mine, 70);
+  assert.equal(decided.a.state.theirs, 88);
+  assert.equal(decided.a.score.them, 1);
+  assert.equal(decided.a.score.me, 0);
+  ok('نبض: الأرقام بتتقارن والسيرفر بيدي الجولة للأعلى');
+
+  send(E, { t: 'game', game: 'pulse', action: 'rematch' });
+  const again = await both(E, F, 'pulse rematch');
+  assert.equal(again.a.state.phase, 'play');
+  assert.equal(again.a.state.mine, null);
+  assert.equal(again.a.state.theirs, null);
+  assert.equal(again.a.round, 2);
+  assert.equal(again.a.state.turn, 'them', 'الجولة التانية التاني بيبدأ');
+  ok('نبض: ماتش تاني بيصفر الأرقام ويقلب البداية');
+
+  const draw = await inviteGame(E, F, 'halves');
+  send(E, { t: 'game', game: 'halves', action: 'score', value: 50 });
+  await both(E, F, 'halves first');
+  send(F, { t: 'game', game: 'halves', action: 'score', value: 50 });
+  const drawn = await both(E, F, 'halves draw');
+  assert.equal(drawn.a.state.winner, 'draw');
+  assert.equal(drawn.a.score.me + drawn.a.score.them, 0, 'التعادل مش بيدي نقطة لحد');
+  ok('النص: رقمين زي بعض = تعادل ومحدش بياخد الجولة');
+
+  const flash = await inviteGame(E, F, 'flash');
+  assert.equal(flash.a.state.max, 20);
+  send(E, { t: 'game', game: 'flash', action: 'score', value: 21 });
+  assert.equal((await waitFor(E, is('notice'), 'flash range')).code, 'game_score');
+  send(E, { t: 'game', game: 'flash', action: 'score', value: 20 });
+  const flashOk = await both(E, F, 'flash 20');
+  assert.equal(flashOk.a.state.mine, 20);
+  ok('لمعة متكررة: سقف اللعبة 20 والسيرفر بيحترمه');
+
+  const names = ['pour', 'quick', 'clock', 'dodge', 'bounce'];
+  for (const name of names) {
+    const st = await inviteGame(E, F, name);
+    assert.equal(st.a.game, name);
+    assert.equal(st.a.state.phase, 'play');
+    ok(`${name}: بيفتح في نفس نظام المحاولة الواحدة`);
+    send(E, { t: 'game', game: name, action: 'end' });
+    const closed = await both(E, F, `${name} end`);
+    assert.equal(closed.a.game, null);
+  }
+}
+
 async function runGames(E, F) {
   // ------------------------------------------------ إكس-أو
   const start = await inviteGame(E, F, 'ttt');
@@ -1135,6 +1212,7 @@ async function main() {
   await runCore();
   const { E, F, lone } = await runMatching();
   await runGames(E, F);
+  await runScoreGames(E, F);
   E.ws.close();
   F.ws.close();
   lone.ws.close();
