@@ -27,6 +27,7 @@ const el = {
   retry: $('retry'),
 
   peerFlag: $('peer-flag'),
+  peerSubLead: $('peer-sub-lead'),
   peerCountry: $('peer-country'),
   keep: $('keep'),
   keepLabel: $('keep-label'),
@@ -627,8 +628,8 @@ function showChat(country, isFriend, sid) {
   el.input.style.height = 'auto';
   startSession(country);
   newOpeners();
+  el.peerSubLead.textContent = isFriend ? 'Friend · ' : 'Anonymous · ';
   setTab('chat');
-  if (isFriend) sys('You’re chatting with a friend again 🤝');
   setTimeout(() => { if (state === 'chat') el.input.focus(); }, 40);
 }
 

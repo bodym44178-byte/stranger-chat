@@ -836,12 +836,14 @@ h1 {
 
 /* openers */
 .openers {
-  align-self: stretch;
-  margin: auto 0 4px;
+  width: min(520px, 100%);
+  margin: auto auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+
+#history-messages > :first-child { margin-top: 0; }
 
 .openers-head {
   display: flex;
