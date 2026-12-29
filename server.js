@@ -375,6 +375,7 @@ server.on('upgrade', (req, socket) => {
 /* ------------------------------------------------------------------ */
 
 const clients = new Map();      // WSConnection -> Client
+const bySid = new Map();        // sid -> Client (عشان الأصدقاء يلاقوا بعض)
 const queue = [];               // Client[] اللي مستنيين
 const blockedPairs = new Set(); // "sidA|sidB" — اللي اتبلع عنهم بلاغ
 const skipCooldown = new Map(); // "sidA|sidB" -> وقت الـ Skip
@@ -507,15 +508,40 @@ function tryMatch() {
   }
 }
 
-function openRoom(a, b) {
-  const room = { id: nextRoomId++, a, b, openedAt: Date.now(), game: null };
+function openRoom(a, b, isFriend) {
+  const room = {
+    id: nextRoomId++,
+    a,
+    b,
+    openedAt: Date.now(),
+    game: null,
+    friend: Boolean(isFriend),
+    offers: { a: false, b: false },
+  };
   a.room = room;
   b.room = room;
   a.status = b.status = 'chatting';
 
-  // كل واحد بياخد بلد التاني (كود ISO بس — مفيش IP)
-  a.send({ t: 'matched', room: room.id, you: 'a', peer: { country: b.country || null } });
-  b.send({ t: 'matched', room: room.id, you: 'b', peer: { country: a.country || null } });
+  // كل واحد بياخد بلد التاني (كود ISO بس — مفيش IP).
+  // الـ sid بيتبعت بس في شات الأصدقاء، عشان الاتنين يعرفوا يكلموا بعض تاني.
+  const peerFor = (other, withSid) => ({
+    country: other.country || null,
+    ...(withSid && other.sid ? { sid: other.sid } : {}),
+  });
+  a.send({ t: 'matched', room: room.id, you: 'a', friend: room.friend, peer: peerFor(b, room.friend) });
+  b.send({ t: 'matched', room: room.id, you: 'b', friend: room.friend, peer: peerFor(a, room.friend) });
+}
+
+/** غرفة مباشرة بين صاحبين (الاتنين لازم يكونوا فاضيين). */
+function pairFriends(a, b) {
+  if (!a || !b || !a.conn.open || !b.conn.open) return false;
+  if (a.status === 'chatting' || b.status === 'chatting') return false;
+  removeFromQueue(a);
+  removeFromQueue(b);
+  a.status = b.status = 'idle';
+  openRoom(a, b, true);
+  broadcastStats();
+  return true;
 }
 
 function closeRoom(room, leaver, reason) {
@@ -609,6 +635,7 @@ async function handleMessage(client, raw) {
       const wanted = sanitizeSid(msg.sid);
       const sid = wanted && !sidInUse(wanted) ? wanted : crypto.randomUUID().replace(/-/g, '');
       client.sid = sid;
+      bySid.set(sid, client);
 
       // بلد الاتصال: بنستنى نتيجة اللوكأب (بحد أقصى ~1.2 ثانية) قبل المطابقة
       // عشان الطرف التاني يشوف العلم من أول لحظة.
@@ -688,6 +715,60 @@ async function handleMessage(client, raw) {
       handleGame(client, msg);
       break;
 
+    case 'friend_offer': {
+      // "خليك على تواصل": لو الاتنين داسوا، الاتنين بياخدوا sid التاني
+      const room = client.room;
+      if (!room) return;
+      const side = room.a === client ? 'a' : 'b';
+      const other = room.a === client ? room.b : room.a;
+      room.offers[side] = true;
+      if (room.offers.a && room.offers.b) {
+        room.a.send({ t: 'friend_ok', peer: { sid: room.b.sid, country: room.b.country || null } });
+        room.b.send({ t: 'friend_ok', peer: { sid: room.a.sid, country: room.a.country || null } });
+      } else {
+        client.send({ t: 'friend_offer_sent' });
+        other.send({ t: 'friend_offer' });
+      }
+      break;
+    }
+
+    case 'friend_ping': {
+      const target = bySid.get(sanitizeSid(msg.sid));
+      if (!target || target === client || !target.conn.open) {
+        client.send({ t: 'friend_error', code: 'offline' });
+        return;
+      }
+      if (client.status === 'chatting') {
+        client.send({ t: 'friend_error', code: 'busy_you' });
+        return;
+      }
+      if (target.status === 'chatting') {
+        client.send({ t: 'friend_error', code: 'busy' });
+        return;
+      }
+      target.send({ t: 'friend_ping', from: { sid: client.sid, country: client.country || null } });
+      client.send({ t: 'friend_ping_sent', sid: target.sid });
+      break;
+    }
+
+    case 'friend_accept': {
+      const target = bySid.get(sanitizeSid(msg.sid));
+      if (!target || target === client || !target.conn.open) {
+        client.send({ t: 'friend_error', code: 'offline' });
+        return;
+      }
+      if (!pairFriends(client, target)) {
+        client.send({ t: 'friend_error', code: 'busy' });
+      }
+      break;
+    }
+
+    case 'friend_decline': {
+      const target = bySid.get(sanitizeSid(msg.sid));
+      if (target && target.conn.open) target.send({ t: 'friend_declined' });
+      break;
+    }
+
     case 'skip': {
       if (client.room) {
         const room = client.room;
@@ -732,6 +813,7 @@ async function handleMessage(client, raw) {
 }
 
 function onGone(client) {
+  if (client.sid && bySid.get(client.sid) === client) bySid.delete(client.sid);
   removeFromQueue(client);
   if (client.room) closeRoom(client.room, client, 'gone');
   client.status = 'idle';

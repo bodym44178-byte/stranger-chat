@@ -2,41 +2,77 @@
 
 /* ------------------------------------------------------------------ *
  * Stranger — client
- * الرسايل بتعدي على السيرفر ومبتتخزنش في أي حتة، لا هنا ولا هناك.
+ * الرسايل بتعدي على السيرفر ومبتتخزنش هناك. الحاجة الوحيدة اللي بتتحفظ
+ * هي في المتصفح: آخر الشاتات (7 أيام) والأصدقاء.
  * ------------------------------------------------------------------ */
 
 const $ = (id) => document.getElementById(id);
 
 const el = {
-  card: $('card'),
+  app: document.querySelector('.app'),
+  tabs: document.querySelectorAll('.tab'),
+  viewChat: $('view-chat'),
+  viewFriends: $('view-friends'),
+  viewHistory: $('view-history'),
+  friendsBadge: $('friends-badge'),
+  online: $('online-text'),
+
   paneHero: $('pane-hero'),
   paneChat: $('pane-chat'),
-  heroPill: $('hero-pill'),
   heroStatus: $('hero-status'),
+  waiting: $('waiting'),
   waitingTitle: $('waiting-title'),
   waitingSub: $('waiting-sub'),
   elapsed: $('elapsed'),
-  waiting: $('waiting'),
   retry: $('retry'),
-  online: $('online-text'),
+
   peerFlag: $('peer-flag'),
   peerCountry: $('peer-country'),
+  keep: $('keep'),
+  keepLabel: $('keep-label'),
   skip: $('skip'),
   report: $('report'),
-  messages: $('messages'),
+
   gameBar: $('game-bar'),
   gamePanel: $('game-panel'),
   gameTitle: $('game-title'),
   gameStatus: $('game-status'),
   gameBody: $('game-body'),
   gameClose: $('game-close'),
+
+  messages: $('messages'),
+  messagesInner: $('messages-inner'),
+  openers: $('openers'),
+  openerList: $('opener-list'),
+  shuffle: $('shuffle'),
+
   stickerPop: $('sticker-pop'),
   stickerGrid: $('sticker-grid'),
   stickerBtn: $('sticker-btn'),
   stickerClose: $('sticker-close'),
+
   input: $('input'),
   send: $('send'),
   note: $('note'),
+
+  friendsList: $('friends-list'),
+  historyList: $('history-list'),
+  historyListWrap: $('history-list-wrap'),
+  historyDetail: $('history-detail'),
+  historyMessages: $('history-messages'),
+  historyBack: $('history-back'),
+  historyFlag: $('history-flag'),
+  historyCountry: $('history-country'),
+  historyDate: $('history-date'),
+  historyClear: $('history-clear'),
+
+  ping: $('ping'),
+  pingFlag: $('ping-flag'),
+  pingName: $('ping-name'),
+  pingAccept: $('ping-accept'),
+  pingDecline: $('ping-decline'),
+
+  toast: $('toast'),
   overlay: $('overlay'),
   reasons: $('reasons'),
   confirmReport: $('confirm-report'),
@@ -45,6 +81,11 @@ const el = {
 
 const NOTE_DEFAULT = 'Phone numbers, emails and links are blocked automatically.';
 const NOTE_LIMIT = 500;
+const HKEY = 'sc.history';
+const FKEY = 'sc.friends';
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+const MAX_HISTORY = 40;
+const MAX_FRIENDS = 60;
 
 const TEXT = {
   blockedLink: 'Links aren’t allowed here.',
@@ -72,16 +113,46 @@ const GAME_TITLES = {
 
 const RPS_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
 
+const OPENERS = [
+  'Night owl or early riser?',
+  'What’s the best thing you ate this week?',
+  'If you could teleport anywhere right now, where would you go?',
+  'What are you supposed to be doing right now?',
+  'Coffee person or tea person?',
+  'What’s the last song you played?',
+  'Beach or mountains?',
+  'What’s something small that made your day today?',
+  'Free afternoon tomorrow: what do you do with it?',
+  'Cats or dogs?',
+  'What’s a show you would happily rewatch?',
+  'Sweet or salty?',
+  'What’s your most useless talent?',
+  'Rain or sunshine?',
+  'Best city you’ve ever been to?',
+  'One thing you want to learn this year?',
+  'Would you rather always be early or always be late?',
+  'What’s your comfort food?',
+];
+
 let socket = null;
-let state = 'offline';         // offline | waiting | chat
+let state = 'offline';        // offline | waiting | chat
+let tab = 'chat';
 let retry = 0;
 let elapsedTimer = null;
 let waitingSince = 0;
 let noteTimer = null;
+let toastTimer = null;
 let selectedReason = null;
 let stickers = [];
 let gameType = null;
 let gameView = null;
+
+let session = null;           // {at, country, msgs:[]}
+let currentCountry = null;
+let peerSid = null;
+let keepState = 'idle';       // idle | asked | friends
+let pendingPing = null;
+let msgCount = 0;
 
 /* --------------------------------------------------------------- helpers */
 
@@ -94,8 +165,7 @@ function node(tag, cls, text) {
 
 function flagEmoji(code) {
   if (typeof code !== 'string' || !/^[A-Za-z]{2}$/.test(code)) return '🌍';
-  const letters = code.toUpperCase().split('');
-  return String.fromCodePoint(...letters.map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+  return String.fromCodePoint(...code.toUpperCase().split('').map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
 let regionNames = null;
@@ -107,6 +177,22 @@ function countryName(code) {
   } catch {
     return code.toUpperCase();
   }
+}
+
+function relTime(ts) {
+  const diff = Date.now() - ts;
+  if (diff < 60 * 1000) return 'just now';
+  if (diff < 60 * 60 * 1000) return `${Math.round(diff / 60000)} min ago`;
+  if (diff < 24 * 60 * 60 * 1000) return `${Math.round(diff / 3600000)} h ago`;
+  if (diff < 48 * 60 * 60 * 1000) return 'yesterday';
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function toast(text) {
+  el.toast.textContent = text;
+  el.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.toast.hidden = true; }, 2600);
 }
 
 /* --------------------------------------------------------------- session */
@@ -130,6 +216,82 @@ function saveSid(sid) {
   try { localStorage.setItem('sc.sid', sid); } catch { /* ignore */ }
 }
 
+/* --------------------------------------------------------------- history */
+
+function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HKEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((h) => h && typeof h.at === 'number' && Array.isArray(h.msgs) && Date.now() - h.at < WEEK)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, MAX_HISTORY);
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(list) {
+  try {
+    localStorage.setItem(HKEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
+  } catch {
+    /* storage full or blocked: history is a nicety, never break the chat */
+  }
+}
+
+function startSession(country) {
+  session = { at: Date.now(), country: country || null, msgs: [] };
+}
+
+function record(kind, value, mine) {
+  if (!session) startSession(currentCountry);
+  if (session.msgs.length < 400) session.msgs.push({ m: mine ? 1 : 0, k: kind, v: value });
+}
+
+function finishSession() {
+  if (!session) return;
+  if (session.msgs.length) {
+    const list = loadHistory();
+    list.unshift(session);
+    saveHistory(list);
+  }
+  session = null;
+}
+
+/* --------------------------------------------------------------- friends */
+
+function loadFriends() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FKEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((f) => f && typeof f.sid === 'string' && f.sid.length >= 8).slice(0, MAX_FRIENDS);
+  } catch {
+    return [];
+  }
+}
+
+function saveFriends(list) {
+  try { localStorage.setItem(FKEY, JSON.stringify(list.slice(0, MAX_FRIENDS))); } catch { /* ignore */ }
+}
+
+function isFriend(sid) {
+  return Boolean(sid) && loadFriends().some((f) => f.sid === sid);
+}
+
+function addFriend(sid, country) {
+  if (!sid) return;
+  const list = loadFriends();
+  if (list.some((f) => f.sid === sid)) return;
+  list.unshift({ sid, country: country || null, since: Date.now() });
+  saveFriends(list);
+  renderFriends();
+}
+
+function removeFriend(sid) {
+  saveFriends(loadFriends().filter((f) => f.sid !== sid));
+  renderFriends();
+}
+
 /* ---------------------------------------------------------------- socket */
 
 function connect() {
@@ -148,9 +310,7 @@ function connect() {
   });
 
   socket.addEventListener('close', () => {
-    if (state === 'chat') {
-      sys(TEXT.connectionLost);
-    }
+    if (state === 'chat') sys(TEXT.connectionLost);
     state = 'offline';
     stopElapsed();
     el.online.textContent = 'offline';
@@ -190,16 +350,21 @@ function handle(msg) {
       if (state !== 'chat') showWaiting();
       break;
 
-    case 'matched':
-      showChat(msg.peer && msg.peer.country);
+    case 'matched': {
+      finishSession();
+      const peer = msg.peer || {};
+      showChat(peer.country, msg.friend === true, peer.sid);
       break;
+    }
 
     case 'msg':
       bubble(msg.text, msg.mine === true);
+      record('t', msg.text, msg.mine === true);
       break;
 
     case 'sticker':
       stickerBubble(msg.emoji, msg.mine === true);
+      record('s', msg.emoji, msg.mine === true);
       break;
 
     case 'game':
@@ -217,6 +382,7 @@ function handle(msg) {
       break;
 
     case 'peer_left':
+      finishSession();
       sys(msg.reason === 'skip' ? TEXT.peerSkipped
         : msg.reason === 'report' ? TEXT.peerReported
           : TEXT.peerLeft);
@@ -228,6 +394,7 @@ function handle(msg) {
       break;
 
     case 'reported':
+      finishSession();
       sys(TEXT.reported);
       setTimeout(() => {
         if (state !== 'chat') return;
@@ -242,14 +409,54 @@ function handle(msg) {
 
     case 'timeout':
       showAlone();
-      setTimeout(() => {
-        if (state === 'waiting') send({ t: 'start' });
-      }, 5000);
+      setTimeout(() => { if (state === 'waiting') send({ t: 'start' }); }, 5000);
+      break;
+
+    case 'friend_ok': {
+      const peer = msg.peer || {};
+      addFriend(peer.sid, peer.country);
+      keepState = 'friends';
+      updateKeep();
+      sys('You’re friends now. They’re in your Friends tab 🤝');
+      toast('Added to Friends');
+      break;
+    }
+
+    case 'friend_offer':
+      el.keep.classList.add('wants');
+      sys('They’d like to keep in touch 🤝');
+      break;
+
+    case 'friend_offer_sent':
+      break;
+
+    case 'friend_ping':
+      pendingPing = msg.from || null;
+      showPing();
+      break;
+
+    case 'friend_ping_sent':
+      toast('Asked them to chat');
+      break;
+
+    case 'friend_declined':
+      toast('They can’t chat right now');
+      break;
+
+    case 'friend_error':
+      toast(friendErrorText(msg.code));
       break;
 
     default:
       break;
   }
+}
+
+function friendErrorText(code) {
+  if (code === 'offline') return 'They’re offline right now';
+  if (code === 'busy') return 'They’re in another chat right now';
+  if (code === 'busy_you') return 'Finish this chat first';
+  return 'That didn’t work, try again';
 }
 
 function noticeText(code) {
@@ -269,26 +476,33 @@ function noticeText(code) {
 
 function setOnline(online, waiting) {
   if (typeof online !== 'number') return;
-  if (online <= 1) el.online.textContent = 'you’re the only one here';
+  if (online <= 1) el.online.textContent = 'alone';
   else el.online.textContent = `${online} online`;
   el.online.title = typeof waiting === 'number'
     ? `${online} connected · ${waiting} waiting`
     : 'People connected right now';
 }
 
-function bubble(text, mine) {
+function bubble(text, mine, into) {
   const div = node('div', 'msg ' + (mine ? 'mine' : 'theirs'), text);
-  el.messages.append(div);
-  scrollDown();
+  (into || el.messagesInner).append(div);
+  afterMessage(into);
 }
 
-function stickerBubble(emoji, mine) {
-  el.messages.append(node('div', 'sticker' + (mine ? ' mine' : ''), emoji));
+function stickerBubble(emoji, mine, into) {
+  (into || el.messagesInner).append(node('div', 'sticker' + (mine ? ' mine' : ''), emoji));
+  afterMessage(into);
+}
+
+function afterMessage(into) {
+  if (into) return;
+  msgCount++;
+  el.openers.hidden = true;
   scrollDown();
 }
 
 function sys(text) {
-  el.messages.append(node('div', 'sys', text));
+  el.messagesInner.append(node('div', 'sys', text));
   scrollDown();
 }
 
@@ -303,13 +517,36 @@ function setNote(text, warn) {
   if (warn) noteTimer = setTimeout(() => setNote(NOTE_DEFAULT, false), 4500);
 }
 
+/* ------------------------------------------------------------------ tabs */
+
+function setTab(name) {
+  tab = name;
+  el.viewChat.hidden = name !== 'chat';
+  el.viewFriends.hidden = name !== 'friends';
+  el.viewHistory.hidden = name !== 'history';
+  for (const t of el.tabs) {
+    const on = t.dataset.tab === name;
+    t.classList.toggle('is-active', on);
+    t.setAttribute('aria-selected', String(on));
+  }
+  if (name === 'friends') renderFriends();
+  if (name === 'history') renderHistory();
+}
+
+for (const t of el.tabs) {
+  t.addEventListener('click', () => {
+    setTab(t.dataset.tab);
+    if (t.dataset.tab === 'friends') el.friendsBadge.hidden = true;
+  });
+}
+
 /* ----------------------------------------------------------------- views */
 
 function showWaiting(sub) {
+  finishSession();
   state = 'waiting';
   closeGame();
   closeStickers();
-  el.card.dataset.state = 'waiting';
   el.paneHero.hidden = false;
   el.paneChat.hidden = true;
   el.heroStatus.textContent = 'Connecting you now…';
@@ -321,7 +558,6 @@ function showWaiting(sub) {
 function showAlone() {
   state = 'waiting';
   stopElapsed();
-  el.card.dataset.state = 'waiting';
   el.paneHero.hidden = false;
   el.paneChat.hidden = true;
   el.heroStatus.textContent = 'Nobody’s here right now';
@@ -345,6 +581,7 @@ function stopElapsed() {
 }
 
 function setPeer(code) {
+  currentCountry = code || null;
   const name = countryName(code);
   if (name) {
     el.peerFlag.textContent = flagEmoji(code);
@@ -357,25 +594,74 @@ function setPeer(code) {
   }
 }
 
-function showChat(country) {
+function updateKeep() {
+  const on = keepState !== 'idle';
+  el.keep.setAttribute('aria-pressed', String(on));
+  el.keep.classList.toggle('wants', false);
+  el.keepLabel.textContent = keepState === 'friends' ? 'Friends' : keepState === 'asked' ? 'Waiting' : 'Keep';
+  el.keep.title = keepState === 'friends' ? 'You are friends'
+    : keepState === 'asked' ? 'Waiting for them to press too'
+      : 'Keep in touch';
+}
+
+function showChat(country, isFriend, sid) {
   stopElapsed();
   closeStickers();
-  el.messages.replaceChildren();
+  el.messagesInner.replaceChildren();
+  el.messagesInner.append(el.openers);
+  el.openers.hidden = false;
+  msgCount = 0;
   el.gamePanel.hidden = true;
   gameType = null;
   gameView = null;
   setChips(null);
   setPeer(country);
+  peerSid = sid || null;
+  keepState = isFriend ? 'friends' : 'idle';
+  updateKeep();
   setNote(NOTE_DEFAULT, false);
   state = 'chat';
-  el.card.dataset.state = 'chat';
   el.paneHero.hidden = true;
   el.paneChat.hidden = false;
   el.input.value = '';
   el.input.style.height = 'auto';
-  sys('You’re chatting with a stranger. Say hi 👋');
-  setTimeout(() => el.input.focus(), 30);
+  startSession(country);
+  newOpeners();
+  setTab('chat');
+  if (isFriend) sys('You’re chatting with a friend again 🤝');
+  setTimeout(() => { if (state === 'chat') el.input.focus(); }, 40);
 }
+
+/* --------------------------------------------------------------- openers */
+
+function newOpeners() {
+  const pool = OPENERS.filter((o) => !currentOpeners().includes(o));
+  const picked = [];
+  while (picked.length < 3 && pool.length) {
+    picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+  renderOpeners(picked);
+}
+
+let openersShown = [];
+function currentOpeners() { return openersShown; }
+
+function renderOpeners(list) {
+  openersShown = list || openersShown;
+  el.openerList.replaceChildren(...openersShown.map((text) => {
+    const b = node('button', 'opener', text);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      el.input.value = text;
+      el.input.focus();
+      el.input.style.height = 'auto';
+      el.input.style.height = Math.min(el.input.scrollHeight, 120) + 'px';
+    });
+    return b;
+  }));
+}
+
+el.shuffle.addEventListener('click', newOpeners);
 
 /* ----------------------------------------------------------------- games */
 
@@ -414,7 +700,7 @@ function renderGame(msg) {
   el.gameStatus.textContent = statusLine(msg.game, msg.state);
   setChips(msg.game);
   el.gameBody.replaceChildren(...buildGame(msg.game, msg.state));
-  scrollDown(); // اللوحة بتاخد مساحة، فبنرجّع الشات لآخر رسالة
+  scrollDown();
 }
 
 function statusLine(type, s) {
@@ -583,12 +869,159 @@ function closeStickers() {
   el.stickerBtn.setAttribute('aria-expanded', 'false');
 }
 
+/* --------------------------------------------------------------- friends */
+
+function renderFriends() {
+  const list = loadFriends();
+  el.friendsList.replaceChildren();
+
+  if (!list.length) {
+    const empty = node('div', 'empty');
+    empty.append(node('strong', null, 'No friends yet'));
+    empty.append(node('span', null,
+      'In a chat, press the heart next to Report. If the other person presses it too, they show up here.'));
+    el.friendsList.append(empty);
+    return;
+  }
+
+  for (const f of list) {
+    const row = node('div', 'row');
+    const flag = node('span', 'flag small', flagEmoji(f.country));
+    flag.setAttribute('aria-hidden', 'true');
+
+    const main = node('div', 'row-main');
+    main.append(node('strong', null, countryName(f.country) || 'Stranger'));
+    main.append(node('span', null, `Friend since ${relTime(f.since)}`));
+
+    const actions = node('div', 'row-actions');
+    const chat = node('button', 'btn btn-soft btn-sm', 'Chat');
+    chat.type = 'button';
+    chat.addEventListener('click', () => {
+      if (!send({ t: 'friend_ping', sid: f.sid })) toast('Still connecting…');
+    });
+    const remove = node('button', 'btn btn-ghost btn-sm', 'Remove');
+    remove.type = 'button';
+    remove.addEventListener('click', () => {
+      removeFriend(f.sid);
+      toast('Removed');
+    });
+    actions.append(chat, remove);
+
+    row.append(flag, main, actions);
+    el.friendsList.append(row);
+  }
+}
+
+function showPing() {
+  if (!pendingPing) return;
+  const name = countryName(pendingPing.country);
+  el.pingFlag.textContent = flagEmoji(pendingPing.country);
+  el.pingName.textContent = name ? `Stranger from ${name}` : 'A friend';
+  el.ping.hidden = false;
+  el.friendsBadge.hidden = false;
+}
+
+function hidePing() {
+  el.ping.hidden = true;
+  pendingPing = null;
+}
+
+el.pingAccept.addEventListener('click', () => {
+  if (!pendingPing) return;
+  const from = pendingPing.sid;
+  hidePing();
+  send({ t: 'friend_accept', sid: from });
+});
+
+el.pingDecline.addEventListener('click', () => {
+  if (!pendingPing) return;
+  const from = pendingPing.sid;
+  hidePing();
+  send({ t: 'friend_decline', sid: from });
+});
+
+el.keep.addEventListener('click', () => {
+  if (state !== 'chat') return;
+  if (keepState === 'friends') { toast('You’re already friends'); return; }
+  if (keepState === 'asked') { toast('Waiting for them to press too'); return; }
+  if (!send({ t: 'friend_offer' })) return;
+  keepState = 'asked';
+  updateKeep();
+  toast('Asked to keep in touch');
+});
+
+/* --------------------------------------------------------------- history */
+
+function renderHistory() {
+  const list = loadHistory();
+  el.historyListWrap.hidden = false;
+  el.historyDetail.hidden = true;
+  el.historyList.replaceChildren();
+  el.historyClear.hidden = list.length === 0;
+
+  if (!list.length) {
+    const empty = node('div', 'empty');
+    empty.append(node('strong', null, 'No chats yet'));
+    empty.append(node('span', null, 'Your chats show up here after they end, and disappear after 7 days.'));
+    el.historyList.append(empty);
+    return;
+  }
+
+  for (const item of list) {
+    const row = node('button', 'row clickable');
+    row.type = 'button';
+
+    const flag = node('span', 'flag small', flagEmoji(item.country));
+    flag.setAttribute('aria-hidden', 'true');
+
+    const main = node('div', 'row-main');
+    main.append(node('strong', null, countryName(item.country) || 'Stranger'));
+
+    const last = item.msgs[item.msgs.length - 1];
+    const preview = last ? (last.k === 's' ? `${last.v} sticker` : last.v) : 'No messages';
+    main.append(node('span', null, `${relTime(item.at)} · ${preview}`));
+
+    row.append(flag, main);
+    row.addEventListener('click', () => openHistoryItem(item));
+    el.historyList.append(row);
+  }
+}
+
+function openHistoryItem(item) {
+  el.historyListWrap.hidden = true;
+  el.historyDetail.hidden = false;
+  el.historyFlag.textContent = flagEmoji(item.country);
+  el.historyCountry.textContent = countryName(item.country) || 'Stranger';
+  el.historyDate.textContent = new Date(item.at).toLocaleString(undefined, {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+
+  el.historyMessages.replaceChildren();
+  for (const m of item.msgs) {
+    if (m.k === 's') el.historyMessages.append(node('div', 'sticker' + (m.m ? ' mine' : ''), m.v));
+    else el.historyMessages.append(node('div', 'msg ' + (m.m ? 'mine' : 'theirs'), m.v));
+  }
+  el.historyMessages.parentElement.scrollTop = 0;
+}
+
+el.historyBack.addEventListener('click', () => {
+  el.historyDetail.hidden = true;
+  el.historyListWrap.hidden = false;
+});
+
+el.historyClear.addEventListener('click', () => {
+  saveHistory([]);
+  renderHistory();
+  toast('History cleared');
+});
+
 /* ------------------------------------------------------------------ acts */
 
 el.skip.addEventListener('click', () => {
   if (state !== 'chat') return;
+  finishSession();
   closeGame();
-  el.messages.replaceChildren();
+  el.messagesInner.replaceChildren();
   if (!send({ t: 'skip' })) return;
   showWaiting('Looking for someone new…');
 });
@@ -623,8 +1056,6 @@ function sendMessage() {
   if (!el.note.classList.contains('warn')) setNote(NOTE_DEFAULT, false);
 }
 
-// زرار "Find someone": بيضمن إنك في الطابور وبيرجّع العدّاد من الأول.
-// المطابقة بتحصل لوحدها على أي حال، فالزرار ده مش شرط.
 el.retry.addEventListener('click', () => {
   send({ t: 'start' });
   if (state !== 'waiting') {
@@ -665,6 +1096,7 @@ el.confirmReport.addEventListener('click', () => {
   if (!send({ t: 'report', reason: selectedReason || '' })) return;
   closeReport();
   closeGame();
+  finishSession();
 });
 
 el.reasons.addEventListener('click', (e) => {
@@ -706,10 +1138,14 @@ document.addEventListener('click', (e) => {
 });
 
 window.addEventListener('beforeunload', () => {
+  finishSession();
   if (socket && socket.readyState === WebSocket.OPEN) socket.close();
 });
 
 /* ------------------------------------------------------------------ boot */
 
 showWaiting();
+newOpeners();
+renderFriends();
+setTab('chat');
 connect();

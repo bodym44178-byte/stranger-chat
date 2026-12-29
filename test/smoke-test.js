@@ -338,6 +338,77 @@ async function runGames(E, F) {
   ok('قفل اللعبة بيقفلها للاتنين');
 }
 
+/* ------------------------------------------------------------- الأصدقاء */
+
+async function runFriends() {
+  const X = await connect('X');
+  const Y = await connect('Y');
+  send(X, { t: 'hello', sid: 'xxxxxxxxyyyy1111' });
+  await waitFor(X, is('hello'), 'hello');
+  send(Y, { t: 'hello', sid: 'yyyyyyyyzzzz2222' });
+  await waitFor(Y, is('hello'), 'hello');
+
+  const mX = await waitFor(X, is('matched'), 'matched');
+  await waitFor(Y, is('matched'), 'matched');
+  assert.equal(mX.friend, false);
+  assert.ok(!('sid' in mX.peer), 'مفيش sid في شات عادي');
+  ok('شات عادي: مفيش sid ولا علامة صاحب');
+
+  send(X, { t: 'friend_offer' });
+  await waitFor(X, is('friend_offer_sent'), 'offer sent');
+  await waitFor(Y, is('friend_offer'), 'offer');
+  ok('خليك على تواصل: الطرف التاني بياخد إشعار');
+
+  send(Y, { t: 'friend_offer' });
+  const fx = await waitFor(X, is('friend_ok'), 'friend ok');
+  const fy = await waitFor(Y, is('friend_ok'), 'friend ok');
+  assert.equal(fx.peer.sid, 'yyyyyyyyzzzz2222');
+  assert.equal(fy.peer.sid, 'xxxxxxxxyyyy1111');
+  ok('لما الاتنين يدوسوا: كل واحد بياخد sid التاني');
+
+  send(X, { t: 'skip' });
+  await waitFor(Y, is('peer_left'), 'skip');
+  await waitFor(X, is('waiting'), 'waiting');
+
+  send(X, { t: 'friend_ping', sid: 'yyyyyyyyzzzz2222' });
+  await waitFor(X, is('friend_ping_sent'), 'ping sent');
+  const ping = await waitFor(Y, is('friend_ping'), 'ping');
+  assert.equal(ping.from.sid, 'xxxxxxxxyyyy1111');
+  ok('طلب شات من صاحب بيوصل للطرف التاني');
+
+  send(Y, { t: 'friend_decline', sid: 'xxxxxxxxyyyy1111' });
+  await waitFor(X, is('friend_declined'), 'declined');
+  ok('لو رفض، اللي طلب بياخد إشعار');
+
+  send(X, { t: 'friend_ping', sid: 'yyyyyyyyzzzz2222' });
+  await waitFor(X, is('friend_ping_sent'), 'ping again');
+  await waitFor(Y, is('friend_ping'), 'ping again');
+  send(Y, { t: 'friend_accept', sid: 'xxxxxxxxyyyy1111' });
+  const mx = await waitFor(X, is('matched'), 'friend matched');
+  const my = await waitFor(Y, is('matched'), 'friend matched');
+  assert.equal(mx.friend, true);
+  assert.equal(mx.peer.sid, 'yyyyyyyyzzzz2222');
+  assert.equal(my.peer.sid, 'xxxxxxxxyyyy1111');
+  ok('لو الاتنين موافقين: بيتطابقوا في شات صاحبين');
+
+  const Z = await connect('Z');
+  send(Z, { t: 'hello', sid: 'zzzzzzzzaaaa3333' });
+  await waitFor(Z, is('hello'), 'hello');
+
+  send(Z, { t: 'friend_ping', sid: 'nobodyhere1234567' });
+  assert.equal((await waitFor(Z, is('friend_error'), 'offline')).code, 'offline');
+  ok('صاحب مش أونلاين: رسالة واضحة');
+
+  send(Z, { t: 'friend_ping', sid: 'xxxxxxxxyyyy1111' });
+  assert.equal((await waitFor(Z, is('friend_error'), 'busy')).code, 'busy');
+  ok('صاحب في شات: الطلب مبيتبعتش');
+
+  X.ws.close();
+  Y.ws.close();
+  Z.ws.close();
+  await sleep(200);
+}
+
 /* ------------------------------------------------------------- البلد */
 
 async function runCountry() {
@@ -379,6 +450,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runFriends();
   await runCountry();
   console.log(`\n  كل الاختبارات نجحت (${passed})\n`);
 }
