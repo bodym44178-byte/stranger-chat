@@ -1171,7 +1171,7 @@ input, textarea { font-family: inherit; }
 /* board games: dots, battle, pairs, hunt */
 
 .dots-board {
-  width: min(320px, 82vw);
+  width: min(392px, 84vw);
   height: auto;
   touch-action: manipulation;
 }
@@ -1222,8 +1222,8 @@ input, textarea { font-family: inherit; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 31px;
+  height: 31px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1243,7 +1243,7 @@ input, textarea { font-family: inherit; }
   color: var(--ink);
 }
 
-.battle-cell.miss { color: var(--muted-2); }
+.battle-cell.miss { color: rgba(255, 255, 255, 0.4); font-size: 15px; }
 .battle-cell:disabled { cursor: default; }
 
 button.battle-cell:not(:disabled) { cursor: pointer; }
@@ -1255,8 +1255,8 @@ button.battle-cell:not(:disabled):hover {
 .pairs-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 7px;
-  width: min(300px, 82vw);
+  gap: 8px;
+  width: min(364px, 84vw);
 }
 
 .pair-card {
@@ -1265,7 +1265,7 @@ button.battle-cell:not(:disabled):hover {
   border: 1px solid var(--line-2);
   border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.04);
-  font-size: 22px;
+  font-size: 26px;
   cursor: pointer;
   transition: transform 0.16s var(--ease), background 0.18s var(--ease), border-color 0.18s;
 }
@@ -1280,8 +1280,8 @@ button.battle-cell:not(:disabled):hover {
 .hunt-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-  width: min(300px, 82vw);
+  gap: 7px;
+  width: min(364px, 84vw);
 }
 
 .hunt-cell {
