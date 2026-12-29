@@ -174,6 +174,7 @@ let gameView = null;
 let session = null;           // {at, country, msgs:[]}
 let currentCountry = null;
 let peerSid = null;
+let keptSid = null;      // friend we made during this chat
 let keepState = 'idle';       // idle | asked | friends
 let pendingPing = null;
 let msgCount = 0;
@@ -480,6 +481,7 @@ function handle(msg) {
     case 'friend_ok': {
       const peer = msg.peer || {};
       addFriend(peer.sid, peer.country);
+      keptSid = peer.sid || null;
       keepState = 'friends';
       updateKeep();
       sys('You’re friends now. They’re in your Friends tab 🤝');
@@ -817,6 +819,9 @@ function showChat(country, isFriend, sid) {
   el.messagesInner.replaceChildren();
   el.messagesInner.append(el.openers, el.typing, el.ended);
   el.ended.hidden = true;
+  el.skip.hidden = false;
+  el.report.hidden = false;
+  keptSid = null;
   el.gameBar.hidden = false;
   document.querySelector('.composer-wrap').hidden = false;
   el.peerFlag.classList.remove('ended');
@@ -854,6 +859,9 @@ function showEnded(reason) {
   closeReactPop();
   phase = 'ended';
   el.ended.hidden = false;
+  el.messagesInner.append(el.ended);   // keep the card below the transcript
+  el.skip.hidden = true;
+  el.report.hidden = true;
   el.gameBar.hidden = true;
   document.querySelector('.composer-wrap').hidden = true;
   el.peerSub.textContent = 'Chat ended';
@@ -862,7 +870,7 @@ function showEnded(reason) {
   if (hadMessages) sys(`${reason} This chat is in your History for 7 days.`);
   else sys(reason);
 
-  const friends = peerSid && isFriend(peerSid);
+  const friends = Boolean(keptSid) || Boolean(peerSid && isFriend(peerSid));
   el.endedCopy.textContent = friends
     ? 'You two kept in touch — they are in your Friends tab, and you can ask them for a chat whenever they are here.'
     : 'You can only become friends while you are both in the chat. Next time, press the heart while the chat is still open.';
