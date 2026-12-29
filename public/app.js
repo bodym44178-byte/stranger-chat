@@ -859,7 +859,6 @@ function showEnded(reason) {
   closeReactPop();
   phase = 'ended';
   el.ended.hidden = false;
-  el.messagesInner.append(el.ended);   // keep the card below the transcript
   el.skip.hidden = true;
   el.report.hidden = true;
   el.gameBar.hidden = true;
@@ -876,6 +875,7 @@ function showEnded(reason) {
     : 'You can only become friends while you are both in the chat. Next time, press the heart while the chat is still open.';
   el.endedKeep.hidden = !friends;
 
+  el.messagesInner.append(el.ended);   // the card sits under the transcript and the system line
   renderPhase();
   scrollDown();
 }
