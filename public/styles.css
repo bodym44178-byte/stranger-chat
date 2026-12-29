@@ -41,6 +41,8 @@
 
 * { box-sizing: border-box; }
 
+.only-mobile { display: none !important; }
+
 [hidden] { display: none !important; }
 
 html, body {
@@ -728,6 +730,7 @@ input, textarea { font-family: inherit; }
 /* ==================================================================== chat */
 
 .view-chat {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1644,6 +1647,7 @@ input, textarea { font-family: inherit; }
 /* keyboard open (see syncViewport in app.js): the chat gets the room */
 
 .kb-open .bottomnav { display: none !important; }
+.kb-open .note { display: none; }   /* the keyboard takes the room, the hint can go */
 
 /* =================================================================== ping */
 
@@ -1811,8 +1815,44 @@ input, textarea { font-family: inherit; }
 /* ============================================================ responsive */
 
 @media (max-width: 899px) {
-  .tabs { display: none; }
-  .bottomnav { display: flex; }
+  /* tabs sit in a full-width row under the brand, like the phone layout */
+  .topbar { flex-wrap: wrap; row-gap: 8px; padding-bottom: 10px; }
+  .tabs {
+    order: 5;
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 3px;
+    justify-content: space-between;
+  }
+  .tab { flex: 1 1 0; text-align: center; padding: 8px 6px; }
+
+  .bottomnav { display: none; }
+
+  .only-mobile { display: inline-flex !important; }
+  .chat-actions #skip { display: none; }
+
+  /* games live in a sheet opened from the composer on the phone */
+  .game-strip {
+    display: none;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 74px;
+    z-index: 25;
+    flex-wrap: wrap;
+    padding: 10px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-lg);
+    background: rgba(34, 37, 44, 0.98);
+    box-shadow: var(--shadow-2);
+    backdrop-filter: blur(12px);
+  }
+
+  .game-strip.open { display: flex; animation: panel-in 0.2s var(--ease); }
+
+  .composer { padding: 6px 7px 6px 8px; gap: 6px; }
+  .note { margin-top: 5px; font-size: 10.6px; }
+  .composer .btn-sm { padding: 7px 10px; font-size: 12.5px; }
 
   .hero {
     grid-template-columns: minmax(0, 1fr);
@@ -1843,6 +1883,7 @@ input, textarea { font-family: inherit; }
 
 @media (min-width: 900px) {
   .bottomnav { display: none; }
+  .only-mobile { display: none !important; }
 }
 
 @media (max-width: 480px) {

@@ -66,6 +66,8 @@ const el = {
   stickerPop: $('sticker-pop'),
   stickerGrid: $('sticker-grid'),
   stickerBtn: $('sticker-btn'),
+  skipInline: $('skip-inline'),
+  gamesBtn: $('games-btn'),
   stickerClose: $('sticker-close'),
 
   input: $('input'),
@@ -268,6 +270,7 @@ function syncViewport() {
     if (open) {
       closeStickers();
       closeReactPop();
+      setGamesSheet(false);
     }
   }
   if (phase === 'chat') setTimeout(scrollDown, 40);
@@ -859,6 +862,7 @@ function showChat(country, isFriend, sid) {
   el.report.hidden = false;
   keptSid = null;
   el.gameBar.hidden = false;
+  setGamesSheet(false);
   document.querySelector('.composer-wrap').hidden = false;
   el.peerFlag.classList.remove('ended');
   el.openers.hidden = false;
@@ -1384,7 +1388,7 @@ el.cancelSearch.addEventListener('click', () => {
   showLanding();
 });
 
-el.skip.addEventListener('click', () => {
+function doSkip() {
   if (phase !== 'chat') return;
   finishSession();
   closeGame();
@@ -1396,7 +1400,10 @@ el.skip.addEventListener('click', () => {
   msgNodes.clear();
   if (!send({ t: 'skip' })) return;
   showSearch('Looking for someone new…');
-});
+}
+
+el.skip.addEventListener('click', doSkip);
+el.skipInline.addEventListener('click', doSkip);
 
 el.send.addEventListener('click', sendMessage);
 
@@ -1441,9 +1448,20 @@ el.stickerClose.addEventListener('click', closeStickers);
 
 el.gameClose.addEventListener('click', closeGame);
 
+function setGamesSheet(open) {
+  el.gameBar.classList.toggle('open', Boolean(open));
+  el.gamesBtn.setAttribute('aria-expanded', String(Boolean(open)));
+}
+
+el.gamesBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setGamesSheet(!el.gameBar.classList.contains('open'));
+});
+
 el.gameBar.addEventListener('click', (e) => {
   const chip = e.target.closest('.game-chip');
   if (!chip || phase !== 'chat') return;
+  setGamesSheet(false);
   const name = chip.dataset.game;
   if (name === gameType) {
     closeGame();
@@ -1505,6 +1523,9 @@ document.addEventListener('click', (e) => {
   }
   if (!el.reactPop.hidden && !e.target.closest('#react-pop') && !e.target.closest('.react-add')) {
     closeReactPop();
+  }
+  if (el.gameBar.classList.contains('open') && !e.target.closest('#game-bar') && !e.target.closest('#games-btn')) {
+    setGamesSheet(false);
   }
 });
 
