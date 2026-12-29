@@ -835,8 +835,11 @@ function handleGame(client, msg) {
 function bumpRate(client) {
   const now = Date.now();
   client.sentAt = client.sentAt.filter((t) => now - t < 5000);
-  if (client.sentAt.length >= 8) return false;
+  if (client.sentAt.length >= 8) return false;        // دفعة سريعة
+  client.sentMinute = (client.sentMinute || []).filter((t) => now - t < 60000);
+  if (client.sentMinute.length >= 30) return false;   // ٣٠ في الدقيقة كحد أقصى
   client.sentAt.push(now);
+  client.sentMinute.push(now);
   return true;
 }
 
@@ -1132,6 +1135,23 @@ async function handleMessage(client, raw) {
         client.status = 'idle';
         client.send({ t: 'idle' });
       }
+      broadcastStats();
+      break;
+    }
+
+    case 'block': {
+      // بلوك من غير بلاغ: بيقفل الشات والاتنين مش هيتقابلوا تاني في الجلسة دي
+      const room = client.room;
+      if (room) {
+        const other = room.a === client ? room.b : room.a;
+        if (other.sid && client.sid) {
+          blockedPairs.add(pairKey(client.sid, other.sid));
+          if (blockedPairs.size > 20000) blockedPairs.delete(blockedPairs.values().next().value);
+        }
+        closeRoom(room, client, 'blocked');
+      }
+      client.status = 'idle';
+      client.send({ t: 'blocked_done' });
       broadcastStats();
       break;
     }

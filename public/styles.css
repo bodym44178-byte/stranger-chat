@@ -2020,7 +2020,8 @@ input, textarea { font-family: inherit; }
   font-weight: 650;
 }
 
-.modal-actions { display: flex; gap: 9px; justify-content: flex-end; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.modal-actions .btn { white-space: nowrap; padding: 10px 15px; }
 
 /* privacy toggle */
 

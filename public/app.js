@@ -114,6 +114,7 @@ const el = {
   overlay: $('overlay'),
   reasons: $('reasons'),
   confirmReport: $('confirm-report'),
+  blockPerson: $('block-person'),
   cancelReport: $('cancel-report'),
 };
 
@@ -696,6 +697,10 @@ function handle(msg) {
 
     case 'reported':
       showEnded(TEXT.reported);
+      break;
+
+    case 'blocked_done':
+      showEnded('You blocked them. You will not be matched with them again in this session.');
       break;
 
     case 'idle':
@@ -1892,6 +1897,13 @@ el.report.addEventListener('click', openReport);
 el.cancelReport.addEventListener('click', closeReport);
 el.confirmReport.addEventListener('click', () => {
   if (!send({ t: 'report', reason: selectedReason || '' })) return;
+  closeReport();
+  closeGame();
+  finishSession();
+});
+
+el.blockPerson.addEventListener('click', () => {
+  if (!send({ t: 'block' })) return;
   closeReport();
   closeGame();
   finishSession();

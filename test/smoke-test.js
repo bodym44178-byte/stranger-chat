@@ -449,6 +449,34 @@ async function runCountry() {
   demoServer = null;
 }
 
+/* ------------------------------------------------------------------ البلوك */
+
+async function runBlock() {
+  const A = await connect('B1');
+  const B = await connect('B2');
+  send(A, { t: 'hello', sid: 'bbbbbbbb1111aaaa' });
+  send(B, { t: 'hello', sid: 'bbbbbbbb2222bbbb' });
+  await waitFor(A, is('hello'), 'hello');
+  await waitFor(B, is('hello'), 'hello');
+  await waitFor(A, is('matched'), 'matched');
+  await waitFor(B, is('matched'), 'matched');
+
+  send(A, { t: 'block' });
+  await waitFor(A, is('blocked_done'), 'blocked');
+  assert.equal((await waitFor(B, is('peer_left'), 'left')).reason, 'blocked');
+  ok('البلوك بيقفل الشات للطرفين');
+
+  send(A, { t: 'start' });
+  send(B, { t: 'start' });
+  await sleep(500);
+  assert.ok(!A.inbox.some(is('matched')) && !B.inbox.some(is('matched')));
+  ok('اللي اتبلع عنهم مش بيتقابلوا تاني في نفس الجلسة');
+
+  A.ws.close();
+  B.ws.close();
+  await sleep(200);
+}
+
 /* ------------------------------------------------------------------ الصور */
 
 const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -791,6 +819,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runBlock();
   await runImages();
   await runPrefs();
   await runPresence();
