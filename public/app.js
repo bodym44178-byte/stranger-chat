@@ -82,6 +82,11 @@ const el = {
   friendsList: $('friends-list'),
   friendsSearch: $('friends-search'),
   presenceToggle: $('presence-toggle'),
+  bell: $('bell'),
+  bellBadge: $('bell-badge'),
+  notifPanel: $('notif-panel'),
+  notifList: $('notif-list'),
+  notifClear: $('notif-clear'),
   historyList: $('history-list'),
   historySearch: $('history-search'),
   historyListWrap: $('history-list-wrap'),
@@ -112,6 +117,8 @@ const NOTE_LIMIT = 500;
 const HKEY = 'sc.history';
 const FKEY = 'sc.friends';
 const PKEY = 'sc.presence';
+const NKEY = 'sc.notifs';
+const MAX_NOTIFS = 50;
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MAX_HISTORY = 40;
 const MAX_FRIENDS = 60;
@@ -413,6 +420,91 @@ function removeFriend(sid) {
   renderFriends();
 }
 
+/* ----------------------------------------------------------- notifications */
+
+function loadNotifs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(NKEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((n) => n && typeof n.at === 'number' && Date.now() - n.at < WEEK)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, MAX_NOTIFS);
+  } catch {
+    return [];
+  }
+}
+
+function saveNotifs(list) {
+  try { localStorage.setItem(NKEY, JSON.stringify(list.slice(0, MAX_NOTIFS))); } catch { /* ignore */ }
+}
+
+/** إشعار واحد بس لكل حاجة: نفس النوع ونفس الشخص في نفس الدقيقة مش بيتكرر */
+function notify(type, title, body, key) {
+  const list = loadNotifs();
+  const now = Date.now();
+  const dupe = list.some((n) => n.type === type && n.key === key && now - n.at < 60 * 1000);
+  if (dupe) return;
+  list.unshift({ id: `${type}-${now}-${Math.random().toString(36).slice(2, 7)}`, type, title, body, key, at: now, read: false });
+  saveNotifs(list);
+  renderNotifs();
+}
+
+function renderNotifs() {
+  const list = loadNotifs();
+  const unread = list.filter((n) => !n.read).length;
+  el.bellBadge.hidden = unread === 0;
+  el.bellBadge.textContent = unread > 9 ? '9+' : String(unread);
+
+  el.notifList.replaceChildren();
+  if (!list.length) {
+    el.notifList.append(node('div', 'notif-empty', 'Nothing yet. Friend requests, game invites and messages show up here.'));
+    return;
+  }
+
+  for (const n of list) {
+    const row = node('div', 'notif-item' + (n.read ? '' : ' unread'));
+    row.append(node('span', 'notif-ico', n.type === 'message' ? '💬' : n.type === 'friend' ? '🤝' : n.type === 'game' ? '🎮' : '🔔'));
+    const body = node('div', 'notif-body');
+    body.append(node('strong', null, n.title));
+    if (n.body) body.append(node('span', null, n.body));
+    body.append(node('time', null, relTime(n.at)));
+    row.append(body);
+    el.notifList.append(row);
+  }
+}
+
+function markAllRead() {
+  const list = loadNotifs();
+  let changed = false;
+  for (const n of list) {
+    if (!n.read) { n.read = true; changed = true; }
+  }
+  if (changed) {
+    saveNotifs(list);
+    renderNotifs();
+  }
+}
+
+function setNotifPanel(open) {
+  el.notifPanel.hidden = !open;
+  el.bell.setAttribute('aria-expanded', String(Boolean(open)));
+  if (open) {
+    renderNotifs();
+    setTimeout(markAllRead, 1200);
+  }
+}
+
+el.bell.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setNotifPanel(el.notifPanel.hidden);
+});
+
+el.notifClear.addEventListener('click', () => {
+  saveNotifs([]);
+  renderNotifs();
+});
+
 /* ---------------------------------------------------------------- socket */
 
 function connect() {
@@ -485,6 +577,9 @@ function handle(msg) {
     }
 
     case 'msg':
+      if (msg.mine !== true && tab !== 'chat') {
+        notify('message', 'New message', msg.text.slice(0, 80), 'msg');
+      }
       addMessage({ id: msg.id, kind: 'text', value: msg.text, mine: msg.mine === true });
       record('t', msg.text, msg.mine === true);
       break;
@@ -550,6 +645,7 @@ function handle(msg) {
 
     case 'friend_ok': {
       const peer = msg.peer || {};
+      notify('friend', 'You are friends now', 'You both pressed keep in touch.', peer.sid || '');
       addFriend(peer.sid, peer.country);
       keptSid = peer.sid || null;
       keepState = 'friends';
@@ -569,6 +665,7 @@ function handle(msg) {
 
     case 'friend_ping':
       pendingPing = msg.from || null;
+      notify('friend', 'A friend wants to chat', countryName(pendingPing.country) ? `Someone from ${countryName(pendingPing.country)}` : 'A friend', pendingPing.sid || '');
       showPing();
       break;
 
@@ -582,7 +679,14 @@ function handle(msg) {
 
     case 'friends_status': {
       if (msg.status && typeof msg.status === 'object') {
-        for (const [sid, st] of Object.entries(msg.status)) friendStatus.set(sid, st);
+        for (const [sid, st] of Object.entries(msg.status)) {
+          const before = friendStatus.get(sid);
+          friendStatus.set(sid, st);
+          if (st.online && before && !before.online && tab !== 'friends') {
+            const f = loadFriends().find((x) => x.sid === sid);
+            notify('friend', 'A friend is online', countryName(f && f.country) || 'They are here now', sid);
+          }
+        }
         if (tab === 'friends') renderFriends();
       }
       break;
@@ -1134,6 +1238,7 @@ function renderGame(msg) {
       setNote(`Invite sent — waiting for them to accept the ${GAME_TITLES[msg.game] || 'game'}.`, false);
     } else {
       renderInvite(msg);
+      notify('game', 'Game invite', `They want to play ${GAME_TITLES[msg.game] || 'a game'}.`, msg.game);
     }
     return;
   }
@@ -1673,7 +1778,8 @@ el.overlay.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!el.overlay.hidden) closeReport();
+  if (!el.notifPanel.hidden) setNotifPanel(false);
+  else if (!el.overlay.hidden) closeReport();
   else if (!el.stickerPop.hidden) closeStickers();
   else if (!el.reactPop.hidden) closeReactPop();
 });
@@ -1690,6 +1796,9 @@ document.addEventListener('click', (e) => {
   if (el.gameBar.classList.contains('open') && !e.target.closest('#game-bar') && !e.target.closest('#games-btn')) {
     setGamesSheet(false);
   }
+  if (!el.notifPanel.hidden && !e.target.closest('#notif-panel') && !e.target.closest('#bell')) {
+    setNotifPanel(false);
+  }
 });
 
 window.addEventListener('beforeunload', () => {
@@ -1701,6 +1810,7 @@ window.addEventListener('beforeunload', () => {
 
 spawnParticles();
 syncViewport();
+renderNotifs();
 renderFriends();
 updateFriendBadges();
 setTab('chat');
