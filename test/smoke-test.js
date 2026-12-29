@@ -440,6 +440,77 @@ async function runCountry() {
   demoServer = null;
 }
 
+/* ------------------------------------------------------------- الرياكشنز */
+
+async function runReactions() {
+  const A = await connect('R1');
+  const B = await connect('R2');
+  send(A, { t: 'hello', sid: 'rrrrrrrr1111aaaa' });
+  send(B, { t: 'hello', sid: 'rrrrrrrr2222bbbb' });
+  await waitFor(A, is('hello'), 'hello');
+  await waitFor(B, is('hello'), 'hello');
+  send(A, { t: 'start' });
+  send(B, { t: 'start' });
+  await waitFor(A, is('matched'), 'matched');
+  await waitFor(B, is('matched'), 'matched');
+
+  send(A, { t: 'msg', text: 'hello there, nice to meet you' });
+  const echo = await waitFor(A, is('msg'), 'echo');
+  const relay = await waitFor(B, is('msg'), 'relay');
+  assert.ok(typeof echo.id === 'string' && echo.id.length > 1);
+  assert.equal(echo.id, relay.id, 'الاتنين لازم يشوفوا نفس id الرسالة');
+  ok('كل رسالة ليها id واحد للطرفين');
+
+  send(B, { t: 'react', id: echo.id, emoji: '\u2764\ufe0f' });
+  const rA = await waitFor(A, is('react'), 'react A');
+  const rB = await waitFor(B, is('react'), 'react B');
+  assert.equal(rA.id, echo.id);
+  assert.deepEqual(rA.reactions, [{ e: '\u2764\ufe0f', n: 1, mine: false }]);
+  assert.deepEqual(rB.reactions, [{ e: '\u2764\ufe0f', n: 1, mine: true }]);
+  ok('رياكشن بيوصل للطرفين في الوقت الحقيقي');
+
+  send(A, { t: 'react', id: echo.id, emoji: '\u2764\ufe0f' });
+  const both1 = await waitFor(A, is('react'), 'react A2');
+  assert.deepEqual(both1.reactions, [{ e: '\u2764\ufe0f', n: 2, mine: true }]);
+  await waitFor(B, is('react'), 'react B2');
+  ok('عدد الرياكشنز بيزيد لما الاتنين يدوسوا');
+
+  send(B, { t: 'react', id: echo.id, emoji: '\u1F525'.replace('\u1F525', '\u{1F525}') });
+  const changed = await waitFor(B, is('react'), 'react changed');
+  const heart = changed.reactions.find((r) => r.e === '\u2764\ufe0f');
+  const fire = changed.reactions.find((r) => r.e === '\u{1F525}');
+  assert.equal(heart.n, 1);
+  assert.equal(fire.n, 1);
+  assert.equal(fire.mine, true);
+  await waitFor(A, is('react'), 'react A3');
+  ok('الطرف يقدر يغيّر رياكشنه (واحد بس في المرة)');
+
+  send(B, { t: 'react', id: echo.id, emoji: null });
+  const removed = await waitFor(B, is('react'), 'react removed');
+  assert.ok(!removed.reactions.some((r) => r.e === '\u{1F525}'));
+  assert.equal(removed.reactions.find((r) => r.e === '\u2764\ufe0f').n, 1);
+  await waitFor(A, is('react'), 'react A4');
+  ok('الطرف يقدر يشيل رياكشنه');
+
+  // إيموجي مش في القائمة، أو رسالة مش موجودة: مفيش أي رد
+  send(A, { t: 'react', id: echo.id, emoji: '\u{1F4A9}' });
+  send(A, { t: 'react', id: 'm9999', emoji: '\u2764\ufe0f' });
+  await sleep(250);
+  assert.ok(!A.inbox.some(is('react')) && !B.inbox.some(is('react')));
+  ok('الرياكشنز محدودة بقائمة السيرفر');
+
+  send(A, { t: 'typing' });
+  await waitFor(B, is('typing'), 'typing');
+  send(A, { t: 'typing' });
+  await sleep(300);
+  assert.ok(!B.inbox.some(is('typing')));
+  ok('إشعار "بيكتب" بيتبعت مرة واحدة في الفترة');
+
+  A.ws.close();
+  B.ws.close();
+  await sleep(200);
+}
+
 /* ---------------------------------------------------------------- التشغيل */
 
 async function main() {
@@ -450,6 +521,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runReactions();
   await runFriends();
   await runCountry();
   console.log(`\n  كل الاختبارات نجحت (${passed})\n`);

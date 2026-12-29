@@ -25,6 +25,10 @@ const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_TEXT = 500;        // أقصى طول للرسالة
 const MAX_FRAME = 16 * 1024; // أقصى حجم لأي frame جاي من المتصفح
 const MAX_WAIT_MS = 10 * 60 * 1000;
+const REACTIONS = ['❤️', '😂', '🔥', '👍', '😢', '😮'];
+const REACTION_SET = new Set(REACTIONS);
+const MAX_ROOM_MSGS = 200;   // آخر ٢٠٠ رسالة في الغرفة، عشان الرياكشنز
+const TYPING_GAP_MS = 1200;  // أقصى تكرار لإشعار "بيكتب" من نفس العميل
 const SKIP_COOLDOWN_MS = 30 * 1000; // مش هنرجع نطابق نفس الشخصين على طول بعد Skip
 
 /* ------------------------------------------------------------------ */
@@ -395,6 +399,7 @@ class Client {
     this.room = null;
     this.status = 'idle';        // idle | waiting | chatting
     this.sentAt = [];
+    this.lastTypingAt = 0;
     this.waitTimer = null;
   }
 
@@ -517,6 +522,8 @@ function openRoom(a, b, isFriend) {
     game: null,
     friend: Boolean(isFriend),
     offers: { a: false, b: false },
+    msgs: [],      // { id, side, kind, value, reactions:{a,b} } — في الذاكرة بس
+    msgSeq: 0,
   };
   a.room = room;
   b.room = room;
@@ -530,6 +537,37 @@ function openRoom(a, b, isFriend) {
   });
   a.send({ t: 'matched', room: room.id, you: 'a', friend: room.friend, peer: peerFor(b, room.friend) });
   b.send({ t: 'matched', room: room.id, you: 'b', friend: room.friend, peer: peerFor(a, room.friend) });
+}
+
+/* ------------------------------------------------------------------ */
+/* الرياكشنز: الرد على رسالة معينة بإيموجي واحد بس من كل طرف            */
+/* ------------------------------------------------------------------ */
+
+/** بيسجّل رسالة في ذاكرة الغرفة ويرجّعها بـ id ثابت للطرفين. */
+function roomMessage(room, side, kind, value) {
+  const entry = { id: 'm' + (++room.msgSeq), side, kind, value, reactions: { a: null, b: null } };
+  room.msgs.push(entry);
+  if (room.msgs.length > MAX_ROOM_MSGS) room.msgs.shift();
+  return entry;
+}
+
+/** الرياكشنز اللي الطرف ده يشوفها: إيموجي + العدد + إذا كان هو اللي حطها. */
+function reactionView(entry, side) {
+  const counts = new Map();
+  for (const s of ['a', 'b']) {
+    const emoji = entry.reactions[s];
+    if (emoji) counts.set(emoji, (counts.get(emoji) || 0) + 1);
+  }
+  return REACTIONS.filter((e) => counts.has(e)).map((e) => ({
+    e,
+    n: counts.get(e),
+    mine: entry.reactions[side] === e,
+  }));
+}
+
+function sendReactions(room, entry) {
+  room.a.send({ t: 'react', id: entry.id, reactions: reactionView(entry, 'a') });
+  room.b.send({ t: 'react', id: entry.id, reactions: reactionView(entry, 'b') });
 }
 
 /** غرفة مباشرة بين صاحبين (الاتنين لازم يكونوا فاضيين). */
@@ -651,8 +689,9 @@ async function handleMessage(client, raw) {
       client.send({ t: 'hello', sid, stickers: stickerCatalog() });
       client.send({ t: 'stats', online: clients.size, waiting: countWaiting() });
 
-      // مطابقة أوتوماتيك: مفيش زرار Start
-      enqueue(client);
+      // مطابقة أوتوماتيك: مفيش زرار Start.
+      // auto:false يعني العميل عايز يفضل في اللاندنج لحد ما يدوس Start.
+      if (msg.auto !== false) enqueue(client);
       break;
     }
 
@@ -690,9 +729,11 @@ async function handleMessage(client, raw) {
       }
 
       const room = client.room;
+      const side = room.a === client ? 'a' : 'b';
       const other = room.a === client ? room.b : room.a;
-      client.send({ t: 'msg', text, mine: true });
-      other.send({ t: 'msg', text, mine: false });
+      const entry = roomMessage(room, side, 'text', text);
+      client.send({ t: 'msg', id: entry.id, text, mine: true });
+      other.send({ t: 'msg', id: entry.id, text, mine: false });
       break;
     }
 
@@ -705,9 +746,42 @@ async function handleMessage(client, raw) {
         return;
       }
       const room = client.room;
+      const side = room.a === client ? 'a' : 'b';
       const other = room.a === client ? room.b : room.a;
-      client.send({ t: 'sticker', id: sticker.id, emoji: sticker.emoji, mine: true });
-      other.send({ t: 'sticker', id: sticker.id, emoji: sticker.emoji, mine: false });
+      const entry = roomMessage(room, side, 'sticker', sticker.emoji);
+      client.send({ t: 'sticker', id: entry.id, sticker: sticker.id, emoji: sticker.emoji, mine: true });
+      other.send({ t: 'sticker', id: entry.id, sticker: sticker.id, emoji: sticker.emoji, mine: false });
+      break;
+    }
+
+    case 'react': {
+      if (client.status !== 'chatting' || !client.room) return;
+      const room = client.room;
+      const side = room.a === client ? 'a' : 'b';
+      const entry = room.msgs.find((m) => m.id === msg.id);
+      if (!entry) return;
+
+      // null يعني شيل رياكشنك؛ أي إيموجي تاني لازم يكون من القائمة
+      const emoji = msg.emoji === null ? null : String(msg.emoji || '');
+      if (emoji !== null && !REACTION_SET.has(emoji)) return;
+      if (!bumpRate(client)) {
+        client.send({ t: 'notice', code: 'slow_down' });
+        return;
+      }
+
+      entry.reactions[side] = entry.reactions[side] === emoji ? null : emoji;
+      sendReactions(room, entry);
+      break;
+    }
+
+    case 'typing': {
+      if (client.status !== 'chatting' || !client.room) return;
+      const now = Date.now();
+      if (now - (client.lastTypingAt || 0) < TYPING_GAP_MS) return;
+      client.lastTypingAt = now;
+      const room = client.room;
+      const other = room.a === client ? room.b : room.a;
+      other.send({ t: 'typing' });
       break;
     }
 

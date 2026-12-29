@@ -2,33 +2,44 @@
 
 /* ------------------------------------------------------------------ *
  * Stranger — client
- * الرسايل بتعدي على السيرفر ومبتتخزنش هناك. الحاجة الوحيدة اللي بتتحفظ
- * هي في المتصفح: آخر الشاتات (7 أيام) والأصدقاء.
+ * Messages pass through the server and are never stored there. The only
+ * things kept are in this browser: the last chats (7 days) and friends.
  * ------------------------------------------------------------------ */
 
 const $ = (id) => document.getElementById(id);
 
 const el = {
-  app: document.querySelector('.app'),
+  particles: $('particles'),
+
+  tabChat: $('tab-chat'),
+  tabFriends: $('tab-friends'),
+  tabHistory: $('tab-history'),
   tabs: document.querySelectorAll('.tab'),
+  navItems: document.querySelectorAll('.nav-item'),
+  friendsBadge: $('friends-badge'),
+  friendsNavBadge: $('friends-nav-badge'),
+  online: $('online-text'),
+  onlineWrap: $('online'),
+
+  viewLanding: $('view-landing'),
+  viewSearch: $('view-search'),
   viewChat: $('view-chat'),
   viewFriends: $('view-friends'),
   viewHistory: $('view-history'),
-  friendsBadge: $('friends-badge'),
-  online: $('online-text'),
 
-  paneHero: $('pane-hero'),
-  paneChat: $('pane-chat'),
-  heroStatus: $('hero-status'),
-  waiting: $('waiting'),
-  waitingTitle: $('waiting-title'),
-  waitingSub: $('waiting-sub'),
+  heroOnline: $('hero-online'),
+  start: $('start'),
+  how: $('how'),
+  features: $('features'),
+
+  searchTitle: $('search-title'),
+  searchSub: $('search-sub'),
   elapsed: $('elapsed'),
-  retry: $('retry'),
+  cancelSearch: $('cancel-search'),
 
   peerFlag: $('peer-flag'),
-  peerSubLead: $('peer-sub-lead'),
   peerCountry: $('peer-country'),
+  peerSub: $('peer-sub'),
   keep: $('keep'),
   keepLabel: $('keep-label'),
   skip: $('skip'),
@@ -46,6 +57,11 @@ const el = {
   openers: $('openers'),
   openerList: $('opener-list'),
   shuffle: $('shuffle'),
+  typing: $('typing'),
+  ended: $('ended'),
+  endedCopy: $('ended-copy'),
+  endedKeep: $('ended-keep'),
+  findNew: $('find-new'),
 
   stickerPop: $('sticker-pop'),
   stickerGrid: $('sticker-grid'),
@@ -57,7 +73,9 @@ const el = {
   note: $('note'),
 
   friendsList: $('friends-list'),
+  friendsSearch: $('friends-search'),
   historyList: $('history-list'),
+  historySearch: $('history-search'),
   historyListWrap: $('history-list-wrap'),
   historyDetail: $('history-detail'),
   historyMessages: $('history-messages'),
@@ -73,6 +91,7 @@ const el = {
   pingAccept: $('ping-accept'),
   pingDecline: $('ping-decline'),
 
+  reactPop: $('react-pop'),
   toast: $('toast'),
   overlay: $('overlay'),
   reasons: $('reasons'),
@@ -87,6 +106,8 @@ const FKEY = 'sc.friends';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MAX_HISTORY = 40;
 const MAX_FRIENDS = 60;
+const TYPING_GAP = 1500;      // client throttle for "typing"
+const TYPING_HOLD = 2800;     // how long their typing dots stay up
 
 const TEXT = {
   blockedLink: 'Links aren’t allowed here.',
@@ -136,13 +157,15 @@ const OPENERS = [
 ];
 
 let socket = null;
-let state = 'offline';        // offline | waiting | chat
+let phase = 'landing';        // landing | search | chat
 let tab = 'chat';
 let retry = 0;
 let elapsedTimer = null;
 let waitingSince = 0;
 let noteTimer = null;
 let toastTimer = null;
+let typingTimer = null;
+let lastTypingSent = 0;
 let selectedReason = null;
 let stickers = [];
 let gameType = null;
@@ -154,6 +177,10 @@ let peerSid = null;
 let keepState = 'idle';       // idle | asked | friends
 let pendingPing = null;
 let msgCount = 0;
+let friendUnread = 0;
+
+const msgNodes = new Map();   // message id -> { row, reacts }
+let reactTarget = null;       // message id the picker is open for
 
 /* --------------------------------------------------------------- helpers */
 
@@ -162,6 +189,26 @@ function node(tag, cls, text) {
   if (cls) n.className = cls;
   if (text != null) n.textContent = text;
   return n;
+}
+
+function svg(paths, size = 16, width = 2) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('width', size);
+  s.setAttribute('height', size);
+  s.setAttribute('fill', 'none');
+  s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('stroke-width', width);
+  s.setAttribute('stroke-linecap', 'round');
+  s.setAttribute('stroke-linejoin', 'round');
+  s.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    s.append(p);
+  }
+  return s;
 }
 
 function flagEmoji(code) {
@@ -194,6 +241,25 @@ function toast(text) {
   el.toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.toast.hidden = true; }, 2600);
+}
+
+/* ------------------------------------------------------------ background */
+
+function spawnParticles() {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 18; i++) {
+    const s = document.createElement('span');
+    const size = 2 + Math.random() * 3;
+    s.style.left = `${Math.random() * 100}%`;
+    s.style.top = `${20 + Math.random() * 80}%`;
+    s.style.width = `${size}px`;
+    s.style.height = `${size}px`;
+    s.style.animationDuration = `${9 + Math.random() * 12}s`;
+    s.style.animationDelay = `${-Math.random() * 12}s`;
+    s.style.opacity = String(0.25 + Math.random() * 0.4);
+    frag.append(s);
+  }
+  el.particles.append(frag);
 }
 
 /* --------------------------------------------------------------- session */
@@ -301,7 +367,8 @@ function connect() {
 
   socket.addEventListener('open', () => {
     retry = 0;
-    send({ t: 'hello', sid: loadSid() });
+    // auto:false — the landing page decides when to join the queue.
+    send({ t: 'hello', sid: loadSid(), auto: false });
   });
 
   socket.addEventListener('message', (event) => {
@@ -311,13 +378,14 @@ function connect() {
   });
 
   socket.addEventListener('close', () => {
-    if (state === 'chat') sys(TEXT.connectionLost);
-    state = 'offline';
+    if (phase === 'chat') sys(TEXT.connectionLost);
     stopElapsed();
     el.online.textContent = 'offline';
-    el.heroStatus.textContent = 'Reconnecting…';
-    el.waitingTitle.textContent = 'Connection lost';
-    el.waitingSub.textContent = 'Trying to reconnect…';
+    el.onlineWrap.classList.remove('is-live');
+    if (phase === 'search') {
+      el.searchTitle.textContent = 'Connection lost';
+      el.searchSub.textContent = 'Trying to reconnect…';
+    }
     const delay = Math.min(8000, 500 * Math.pow(2, retry++));
     setTimeout(connect, delay);
   });
@@ -348,7 +416,7 @@ function handle(msg) {
       break;
 
     case 'waiting':
-      if (state !== 'chat') showWaiting();
+      if (phase !== 'chat') showSearch();
       break;
 
     case 'matched': {
@@ -359,13 +427,21 @@ function handle(msg) {
     }
 
     case 'msg':
-      bubble(msg.text, msg.mine === true);
+      addMessage({ id: msg.id, kind: 'text', value: msg.text, mine: msg.mine === true });
       record('t', msg.text, msg.mine === true);
       break;
 
     case 'sticker':
-      stickerBubble(msg.emoji, msg.mine === true);
+      addMessage({ id: msg.id, kind: 'sticker', value: msg.emoji, mine: msg.mine === true });
       record('s', msg.emoji, msg.mine === true);
+      break;
+
+    case 'react':
+      applyReactions(msg.id, msg.reactions || []);
+      break;
+
+    case 'typing':
+      showTyping();
       break;
 
     case 'game':
@@ -383,34 +459,22 @@ function handle(msg) {
       break;
 
     case 'peer_left':
-      finishSession();
-      sys(msg.reason === 'skip' ? TEXT.peerSkipped
+      showEnded(msg.reason === 'skip' ? TEXT.peerSkipped
         : msg.reason === 'report' ? TEXT.peerReported
           : TEXT.peerLeft);
-      setTimeout(() => {
-        if (state !== 'chat') return;
-        send({ t: 'start' });
-        showWaiting('Looking for someone new…');
-      }, 900);
       break;
 
     case 'reported':
-      finishSession();
-      sys(TEXT.reported);
-      setTimeout(() => {
-        if (state !== 'chat') return;
-        send({ t: 'start' });
-        showWaiting('Finding someone new…');
-      }, 900);
+      showEnded(TEXT.reported);
       break;
 
     case 'idle':
-      if (state !== 'chat') showWaiting();
+      if (phase !== 'chat') showSearch();
       break;
 
     case 'timeout':
       showAlone();
-      setTimeout(() => { if (state === 'waiting') send({ t: 'start' }); }, 5000);
+      setTimeout(() => { if (phase === 'search') send({ t: 'start' }); }, 5000);
       break;
 
     case 'friend_ok': {
@@ -479,32 +543,67 @@ function setOnline(online, waiting) {
   if (typeof online !== 'number') return;
   if (online <= 1) el.online.textContent = 'alone';
   else el.online.textContent = `${online} online`;
-  el.online.title = typeof waiting === 'number'
+  el.onlineWrap.title = typeof waiting === 'number'
     ? `${online} connected · ${waiting} waiting`
     : 'People connected right now';
+  el.heroOnline.textContent = online > 1
+    ? `${online} people online right now`
+    : 'Matching people right now';
 }
 
-function bubble(text, mine, into) {
-  const div = node('div', 'msg ' + (mine ? 'mine' : 'theirs'), text);
-  (into || el.messagesInner).append(div);
-  afterMessage(into);
+/* ---------------------------------------------------------- chat messages */
+
+function addMessage({ id, kind, value, mine, into }) {
+  const target = into || el.messagesInner;
+  const row = node('div', 'msg-row' + (mine ? ' mine' : ''));
+  const line = node('div', 'msg-line');
+
+  if (kind === 'sticker') {
+    line.append(node('span', 'sticker-bubble', value));
+  } else {
+    line.append(node('div', 'bubble', value));
+  }
+
+  // reaction trigger
+  const add = node('button', 'react-add');
+  add.type = 'button';
+  add.setAttribute('aria-label', 'React to this message');
+  add.append(svg(['M12 5v14', 'M5 12h14'], 13, 2.4));
+  if (id && !into) {
+    add.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openReactPop(add, id);
+    });
+  } else {
+    add.hidden = true;
+  }
+  line.append(add);
+
+  row.append(line);
+
+  const reacts = node('div', 'reacts');
+  reacts.hidden = true;
+  row.append(reacts);
+
+  target.append(row);
+
+  if (id && !into) {
+    msgNodes.set(id, { row, reacts });
+    row.addEventListener('click', () => row.classList.add('show-react'));
+  }
+
+  if (!into) {
+    msgCount++;
+    el.openers.hidden = true;
+    hideTyping();
+    scrollDown();
+  }
+  return row;
 }
 
-function stickerBubble(emoji, mine, into) {
-  (into || el.messagesInner).append(node('div', 'sticker' + (mine ? ' mine' : ''), emoji));
-  afterMessage(into);
-}
-
-function afterMessage(into) {
-  if (into) return;
-  msgCount++;
-  el.openers.hidden = true;
-  scrollDown();
-}
-
-function sys(text) {
-  el.messagesInner.append(node('div', 'sys', text));
-  scrollDown();
+function sys(text, into) {
+  (into || el.messagesInner).append(node('div', 'sys', text));
+  if (!into) scrollDown();
 }
 
 function scrollDown() {
@@ -518,52 +617,157 @@ function setNote(text, warn) {
   if (warn) noteTimer = setTimeout(() => setNote(NOTE_DEFAULT, false), 4500);
 }
 
+/* -------------------------------------------------------------- reactions */
+
+function applyReactions(id, reactions) {
+  const entry = msgNodes.get(id);
+  if (!entry) return;
+  const box = entry.reacts;
+  const previous = new Set([...box.querySelectorAll('.react-chip')].map((c) => c.dataset.emoji));
+
+  box.replaceChildren();
+  box.hidden = reactions.length === 0;
+
+  for (const r of reactions) {
+    const chip = node('button', 'react-chip' + (r.mine ? ' mine' : ''));
+    chip.type = 'button';
+    chip.dataset.emoji = r.e;
+    chip.setAttribute('aria-pressed', String(Boolean(r.mine)));
+    chip.setAttribute('aria-label', `${r.e} ${r.n}`);
+    chip.append(node('span', null, r.e));
+    chip.append(node('span', null, String(r.n)));
+    if (previous.has(r.e)) chip.classList.add('bump');
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send({ t: 'react', id, emoji: r.mine ? null : r.e });
+    });
+    box.append(chip);
+  }
+}
+
+function openReactPop(anchor, id) {
+  reactTarget = id;
+  const rect = anchor.getBoundingClientRect();
+  el.reactPop.hidden = false;
+  const popW = el.reactPop.offsetWidth || 236;
+  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - popW / 2), window.innerWidth - popW - 8);
+  const top = rect.top - el.reactPop.offsetHeight - 8;
+  el.reactPop.style.left = `${left}px`;
+  el.reactPop.style.top = `${Math.max(8, top)}px`;
+}
+
+function closeReactPop() {
+  el.reactPop.hidden = true;
+  reactTarget = null;
+}
+
+el.reactPop.addEventListener('click', (e) => {
+  const opt = e.target.closest('.react-opt');
+  if (!opt || !reactTarget) return;
+  send({ t: 'react', id: reactTarget, emoji: opt.dataset.emoji });
+  closeReactPop();
+});
+
+/* ----------------------------------------------------------------- typing */
+
+function sendTyping() {
+  const now = Date.now();
+  if (now - lastTypingSent < TYPING_GAP) return;
+  lastTypingSent = now;
+  send({ t: 'typing' });
+}
+
+function showTyping() {
+  if (phase !== 'chat') return;
+  el.typing.hidden = false;
+  el.typing.classList.add('show');
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(hideTyping, TYPING_HOLD);
+  scrollDown();
+}
+
+function hideTyping() {
+  clearTimeout(typingTimer);
+  el.typing.hidden = true;
+  el.typing.classList.remove('show');
+}
+
 /* ------------------------------------------------------------------ tabs */
 
 function setTab(name) {
   tab = name;
-  el.viewChat.hidden = name !== 'chat';
-  el.viewFriends.hidden = name !== 'friends';
-  el.viewHistory.hidden = name !== 'history';
   for (const t of el.tabs) {
     const on = t.dataset.tab === name;
     t.classList.toggle('is-active', on);
     t.setAttribute('aria-selected', String(on));
   }
-  if (name === 'friends') renderFriends();
-  if (name === 'history') renderHistory();
+  for (const n of el.navItems) n.classList.toggle('is-active', n.dataset.tab === name);
+
+  el.viewFriends.hidden = name !== 'friends';
+  el.viewHistory.hidden = name !== 'history';
+
+  if (name === 'chat') {
+    renderPhase();
+  } else {
+    el.viewLanding.hidden = true;
+    el.viewSearch.hidden = true;
+    el.viewChat.hidden = true;
+    if (name === 'friends') {
+      friendUnread = 0;
+      updateFriendBadges();
+      renderFriends();
+    }
+    if (name === 'history') renderHistory();
+  }
 }
 
-for (const t of el.tabs) {
-  t.addEventListener('click', () => {
-    setTab(t.dataset.tab);
-    if (t.dataset.tab === 'friends') el.friendsBadge.hidden = true;
-  });
+for (const t of el.tabs) t.addEventListener('click', () => setTab(t.dataset.tab));
+for (const n of el.navItems) n.addEventListener('click', () => setTab(n.dataset.tab));
+
+function renderPhase() {
+  el.viewLanding.hidden = phase !== 'landing';
+  el.viewSearch.hidden = phase !== 'search';
+  el.viewChat.hidden = !(phase === 'chat' || phase === 'ended');
 }
 
-/* ----------------------------------------------------------------- views */
+function updateFriendBadges() {
+  const on = friendUnread > 0;
+  el.friendsBadge.hidden = !on;
+  el.friendsBadge.textContent = on ? String(friendUnread) : '';
+  el.friendsNavBadge.hidden = !on;
+}
 
-function showWaiting(sub) {
-  finishSession();
-  state = 'waiting';
+/* ------------------------------------------------------------------ phases */
+
+function showLanding() {
+  phase = 'landing';
+  stopElapsed();
   closeGame();
   closeStickers();
-  el.paneHero.hidden = false;
-  el.paneChat.hidden = true;
-  el.heroStatus.textContent = 'Connecting you now…';
-  el.waitingTitle.textContent = 'Waiting for someone to arrive…';
-  el.waitingSub.textContent = sub || 'You’ll be connected automatically.';
+  closeReactPop();
+  renderPhase();
+  setTab('chat');
+}
+
+function showSearch(sub) {
+  if (phase === 'chat') finishSession();
+  phase = 'search';
+  closeGame();
+  closeStickers();
+  closeReactPop();
+  el.searchTitle.textContent = 'Looking for someone…';
+  el.searchSub.textContent = sub || 'You’ll be connected the moment another person arrives.';
+  renderPhase();
+  if (tab !== 'chat') setTab('chat');
   startElapsed();
 }
 
 function showAlone() {
-  state = 'waiting';
+  phase = 'search';
   stopElapsed();
-  el.paneHero.hidden = false;
-  el.paneChat.hidden = true;
-  el.heroStatus.textContent = 'Nobody’s here right now';
-  el.waitingTitle.textContent = 'You’re the only one here';
-  el.waitingSub.textContent = 'Stay on the page — you’ll be connected the moment someone else arrives.';
+  el.searchTitle.textContent = 'You’re the only one here';
+  el.searchSub.textContent = 'Stay on the page — you’ll be connected the moment someone else arrives.';
+  renderPhase();
 }
 
 function startElapsed() {
@@ -608,9 +812,16 @@ function updateKeep() {
 function showChat(country, isFriend, sid) {
   stopElapsed();
   closeStickers();
+  closeReactPop();
+  hideTyping();
   el.messagesInner.replaceChildren();
-  el.messagesInner.append(el.openers);
+  el.messagesInner.append(el.openers, el.typing, el.ended);
+  el.ended.hidden = true;
+  el.gameBar.hidden = false;
+  document.querySelector('.composer-wrap').hidden = false;
+  el.peerFlag.classList.remove('ended');
   el.openers.hidden = false;
+  msgNodes.clear();
   msgCount = 0;
   el.gamePanel.hidden = true;
   gameType = null;
@@ -621,19 +832,68 @@ function showChat(country, isFriend, sid) {
   keepState = isFriend ? 'friends' : 'idle';
   updateKeep();
   setNote(NOTE_DEFAULT, false);
-  state = 'chat';
-  el.paneHero.hidden = true;
-  el.paneChat.hidden = false;
+  phase = 'chat';
+  el.peerSub.textContent = (isFriend ? 'Friend · ' : 'Anonymous · ') + 'connected';
   el.input.value = '';
   el.input.style.height = 'auto';
   startSession(country);
   newOpeners();
-  el.peerSubLead.textContent = isFriend ? 'Friend · ' : 'Anonymous · ';
-  setTab('chat');
-  setTimeout(() => { if (state === 'chat') el.input.focus(); }, 40);
+  renderPhase();
+  if (tab !== 'chat') setTab('chat');
+  setTimeout(() => { if (phase === 'chat') el.input.focus(); }, 40);
 }
 
+/* ----------------------------------------------------------- ended state */
+
+function showEnded(reason) {
+  const hadMessages = msgCount > 0;
+  finishSession();
+  hideTyping();
+  closeGame();
+  closeStickers();
+  closeReactPop();
+  phase = 'ended';
+  el.ended.hidden = false;
+  el.gameBar.hidden = true;
+  document.querySelector('.composer-wrap').hidden = true;
+  el.peerSub.textContent = 'Chat ended';
+  el.peerFlag.classList.add('ended');
+
+  if (hadMessages) sys(`${reason} This chat is in your History for 7 days.`);
+  else sys(reason);
+
+  const friends = peerSid && isFriend(peerSid);
+  el.endedCopy.textContent = friends
+    ? 'You two kept in touch — they are in your Friends tab, and you can ask them for a chat whenever they are here.'
+    : 'You can only become friends while you are both in the chat. Next time, press the heart while the chat is still open.';
+  el.endedKeep.hidden = !friends;
+
+  renderPhase();
+  scrollDown();
+}
+
+el.endedKeep.addEventListener('click', () => setTab('friends'));
+
+el.findNew.addEventListener('click', () => {
+  el.ended.hidden = true;
+  el.gameBar.hidden = false;
+  document.querySelector('.composer-wrap').hidden = false;
+  el.peerFlag.classList.remove('ended');
+  el.messagesInner.replaceChildren(el.openers, el.typing, el.ended);
+  msgNodes.clear();
+  msgCount = 0;
+  if (!send({ t: 'start' })) {
+    showLanding();
+    return;
+  }
+  showSearch();
+});
+
 /* --------------------------------------------------------------- openers */
+
+let openersShown = [];
+
+function currentOpeners() { return openersShown; }
 
 function newOpeners() {
   const pool = OPENERS.filter((o) => !currentOpeners().includes(o));
@@ -643,9 +903,6 @@ function newOpeners() {
   }
   renderOpeners(picked);
 }
-
-let openersShown = [];
-function currentOpeners() { return openersShown; }
 
 function renderOpeners(list) {
   openersShown = list || openersShown;
@@ -678,7 +935,7 @@ function gameAction(action, extra) {
 }
 
 function closeGame() {
-  if (gameType && state === 'chat') send({ t: 'game', action: 'end' });
+  if (gameType && phase === 'chat') send({ t: 'game', action: 'end' });
   el.gamePanel.hidden = true;
   gameType = null;
   gameView = null;
@@ -860,7 +1117,7 @@ function renderStickers() {
 }
 
 function openStickers() {
-  if (state !== 'chat') return;
+  if (phase !== 'chat') return;
   el.stickerPop.hidden = false;
   el.stickerBtn.setAttribute('aria-expanded', 'true');
 }
@@ -873,21 +1130,31 @@ function closeStickers() {
 /* --------------------------------------------------------------- friends */
 
 function renderFriends() {
-  const list = loadFriends();
+  const all = loadFriends();
+  const q = (el.friendsSearch.value || '').trim().toLowerCase();
+  const list = q
+    ? all.filter((f) => (countryName(f.country) || 'stranger').toLowerCase().includes(q))
+    : all;
+
   el.friendsList.replaceChildren();
 
+  if (!all.length) {
+    el.friendsList.append(emptyState(
+      ['M20.8 8.6a5 5 0 0 0-7.1-7L12 3.3l-1.7-1.7a5 5 0 1 0-7.1 7.1L12 17.5l8.8-8.9Z'],
+      'No friends yet',
+      'In a chat, press the heart next to Report. If the other person presses it too, they show up here.'
+    ));
+    return;
+  }
+
   if (!list.length) {
-    const empty = node('div', 'empty');
-    empty.append(node('strong', null, 'No friends yet'));
-    empty.append(node('span', null,
-      'In a chat, press the heart next to Report. If the other person presses it too, they show up here.'));
-    el.friendsList.append(empty);
+    el.friendsList.append(emptyState(null, 'Nothing matches', 'Try another name or country.'));
     return;
   }
 
   for (const f of list) {
     const row = node('div', 'row');
-    const flag = node('span', 'flag small', flagEmoji(f.country));
+    const flag = node('span', 'peer-flag small', flagEmoji(f.country));
     flag.setAttribute('aria-hidden', 'true');
 
     const main = node('div', 'row-main');
@@ -913,13 +1180,26 @@ function renderFriends() {
   }
 }
 
+function emptyState(iconPaths, title, copy) {
+  const box = node('div', 'empty');
+  if (iconPaths) {
+    const ico = node('span', 'empty-ico');
+    ico.append(svg(iconPaths, 20, 1.8));
+    box.append(ico);
+  }
+  box.append(node('strong', null, title));
+  box.append(node('span', null, copy));
+  return box;
+}
+
 function showPing() {
   if (!pendingPing) return;
   const name = countryName(pendingPing.country);
   el.pingFlag.textContent = flagEmoji(pendingPing.country);
   el.pingName.textContent = name ? `Stranger from ${name}` : 'A friend';
   el.ping.hidden = false;
-  el.friendsBadge.hidden = false;
+  friendUnread++;
+  updateFriendBadges();
 }
 
 function hidePing() {
@@ -942,7 +1222,7 @@ el.pingDecline.addEventListener('click', () => {
 });
 
 el.keep.addEventListener('click', () => {
-  if (state !== 'chat') return;
+  if (phase !== 'chat') return;
   if (keepState === 'friends') { toast('You’re already friends'); return; }
   if (keepState === 'asked') { toast('Waiting for them to press too'); return; }
   if (!send({ t: 'friend_offer' })) return;
@@ -954,17 +1234,32 @@ el.keep.addEventListener('click', () => {
 /* --------------------------------------------------------------- history */
 
 function renderHistory() {
-  const list = loadHistory();
+  const all = loadHistory();
+  const q = (el.historySearch.value || '').trim().toLowerCase();
+  const list = q
+    ? all.filter((h) => {
+      const name = (countryName(h.country) || 'stranger').toLowerCase();
+      if (name.includes(q)) return true;
+      return h.msgs.some((m) => typeof m.v === 'string' && m.v.toLowerCase().includes(q));
+    })
+    : all;
+
   el.historyListWrap.hidden = false;
   el.historyDetail.hidden = true;
   el.historyList.replaceChildren();
-  el.historyClear.hidden = list.length === 0;
+  el.historyClear.hidden = all.length === 0;
+
+  if (!all.length) {
+    el.historyList.append(emptyState(
+      ['M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5V9h4.5', 'M12 8v4.4l3 1.8'],
+      'No chats yet',
+      'Your chats show up here after they end, and disappear after 7 days.'
+    ));
+    return;
+  }
 
   if (!list.length) {
-    const empty = node('div', 'empty');
-    empty.append(node('strong', null, 'No chats yet'));
-    empty.append(node('span', null, 'Your chats show up here after they end, and disappear after 7 days.'));
-    el.historyList.append(empty);
+    el.historyList.append(emptyState(null, 'Nothing matches', 'Try another word or country.'));
     return;
   }
 
@@ -972,7 +1267,7 @@ function renderHistory() {
     const row = node('button', 'row clickable');
     row.type = 'button';
 
-    const flag = node('span', 'flag small', flagEmoji(item.country));
+    const flag = node('span', 'peer-flag small', flagEmoji(item.country));
     flag.setAttribute('aria-hidden', 'true');
 
     const main = node('div', 'row-main');
@@ -999,8 +1294,12 @@ function openHistoryItem(item) {
 
   el.historyMessages.replaceChildren();
   for (const m of item.msgs) {
-    if (m.k === 's') el.historyMessages.append(node('div', 'sticker' + (m.m ? ' mine' : ''), m.v));
-    else el.historyMessages.append(node('div', 'msg ' + (m.m ? 'mine' : 'theirs'), m.v));
+    addMessage({
+      kind: m.k === 's' ? 'sticker' : 'text',
+      value: m.v,
+      mine: Boolean(m.m),
+      into: el.historyMessages,
+    });
   }
   el.historyMessages.parentElement.scrollTop = 0;
 }
@@ -1016,15 +1315,43 @@ el.historyClear.addEventListener('click', () => {
   toast('History cleared');
 });
 
+el.friendsSearch.addEventListener('input', renderFriends);
+el.historySearch.addEventListener('input', renderHistory);
+
 /* ------------------------------------------------------------------ acts */
 
+el.start.addEventListener('click', () => {
+  setTab('chat');
+  if (!send({ t: 'start' })) {
+    toast('Still connecting…');
+    return;
+  }
+  showSearch();
+});
+
+el.how.addEventListener('click', () => {
+  el.features.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+$('brand').addEventListener('click', () => setTab('chat'));
+
+el.cancelSearch.addEventListener('click', () => {
+  send({ t: 'cancel' });
+  showLanding();
+});
+
 el.skip.addEventListener('click', () => {
-  if (state !== 'chat') return;
+  if (phase !== 'chat') return;
   finishSession();
   closeGame();
-  el.messagesInner.replaceChildren();
+  hideTyping();
+  el.messagesInner.replaceChildren(el.openers, el.typing, el.ended);
+  el.ended.hidden = true;
+  el.gameBar.hidden = false;
+  document.querySelector('.composer-wrap').hidden = false;
+  msgNodes.clear();
   if (!send({ t: 'skip' })) return;
-  showWaiting('Looking for someone new…');
+  showSearch('Looking for someone new…');
 });
 
 el.send.addEventListener('click', sendMessage);
@@ -1042,11 +1369,12 @@ el.input.addEventListener('input', () => {
   const len = el.input.value.length;
   if (len > NOTE_LIMIT - 80) setNote(`${len} / ${NOTE_LIMIT}`, false);
   else if (!el.note.classList.contains('warn')) setNote(NOTE_DEFAULT, false);
+  if (len > 0) sendTyping();
 });
 
 function sendMessage() {
   const text = el.input.value.trim();
-  if (!text || state !== 'chat') return;
+  if (!text || phase !== 'chat') return;
   if (!send({ t: 'msg', text })) {
     setNote(TEXT.connectionLost, true);
     return;
@@ -1056,18 +1384,6 @@ function sendMessage() {
   el.input.focus();
   if (!el.note.classList.contains('warn')) setNote(NOTE_DEFAULT, false);
 }
-
-el.retry.addEventListener('click', () => {
-  send({ t: 'start' });
-  if (state !== 'waiting') {
-    showWaiting();
-    return;
-  }
-  startElapsed();
-  el.waiting.classList.remove('pulse');
-  void el.waiting.offsetWidth;
-  el.waiting.classList.add('pulse');
-});
 
 el.stickerBtn.addEventListener('click', () => {
   if (el.stickerPop.hidden) openStickers();
@@ -1080,7 +1396,7 @@ el.gameClose.addEventListener('click', closeGame);
 
 el.gameBar.addEventListener('click', (e) => {
   const chip = e.target.closest('.game-chip');
-  if (!chip || state !== 'chat') return;
+  if (!chip || phase !== 'chat') return;
   const name = chip.dataset.game;
   if (name === gameType) {
     closeGame();
@@ -1110,8 +1426,9 @@ el.reasons.addEventListener('click', (e) => {
 });
 
 function openReport() {
-  if (state !== 'chat') return;
+  if (phase !== 'chat') return;
   closeStickers();
+  closeReactPop();
   selectedReason = null;
   for (const c of el.reasons.querySelectorAll('.chip')) c.setAttribute('aria-checked', 'false');
   el.overlay.hidden = false;
@@ -1130,12 +1447,18 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!el.overlay.hidden) closeReport();
   else if (!el.stickerPop.hidden) closeStickers();
+  else if (!el.reactPop.hidden) closeReactPop();
 });
 
 document.addEventListener('click', (e) => {
-  if (el.stickerPop.hidden) return;
-  if (e.target.closest('#sticker-pop') || e.target.closest('#sticker-btn')) return;
-  closeStickers();
+  if (el.stickerPop.hidden) {
+    // keep the sticker sheet open until a tap outside it
+  } else if (!e.target.closest('#sticker-pop') && !e.target.closest('#sticker-btn')) {
+    closeStickers();
+  }
+  if (!el.reactPop.hidden && !e.target.closest('#react-pop') && !e.target.closest('.react-add')) {
+    closeReactPop();
+  }
 });
 
 window.addEventListener('beforeunload', () => {
@@ -1145,8 +1468,10 @@ window.addEventListener('beforeunload', () => {
 
 /* ------------------------------------------------------------------ boot */
 
-showWaiting();
+spawnParticles();
 newOpeners();
 renderFriends();
+updateFriendBadges();
 setTab('chat');
+showLanding();
 connect();
