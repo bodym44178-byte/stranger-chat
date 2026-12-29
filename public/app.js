@@ -244,6 +244,42 @@ function toast(text) {
   toastTimer = setTimeout(() => { el.toast.hidden = true; }, 2600);
 }
 
+/* -------------------------------------------------------------- viewport */
+
+// Android Chrome does not resize the layout viewport for the keyboard: it only
+// shrinks the visual viewport and then scrolls the page, which pushed the chat
+// header off screen and left the composer under the keyboard. Size the app to
+// the visual viewport instead, so the header stays put and the composer sits
+// right above the keyboard.
+const vv = window.visualViewport;
+let keyboardOpen = false;
+
+function syncViewport() {
+  const h = vv ? Math.round(vv.height) : window.innerHeight;
+  const top = vv ? Math.round(vv.offsetTop) : 0;
+  const root = document.documentElement;
+  root.style.setProperty('--app-h', `${h}px`);
+  root.style.setProperty('--app-top', `${top}px`);
+
+  const open = Boolean(vv) && window.innerHeight - vv.height > 140;
+  if (open !== keyboardOpen) {
+    keyboardOpen = open;
+    root.classList.toggle('kb-open', open);
+    if (open) {
+      closeStickers();
+      closeReactPop();
+    }
+  }
+  if (phase === 'chat') setTimeout(scrollDown, 40);
+}
+
+if (vv) {
+  vv.addEventListener('resize', syncViewport);
+  vv.addEventListener('scroll', syncViewport);
+}
+window.addEventListener('resize', syncViewport);
+window.addEventListener('orientationchange', syncViewport);
+
 /* ------------------------------------------------------------ background */
 
 function spawnParticles() {
@@ -1377,7 +1413,10 @@ el.input.addEventListener('input', () => {
   const len = el.input.value.length;
   if (len > NOTE_LIMIT - 80) setNote(`${len} / ${NOTE_LIMIT}`, false);
   else if (!el.note.classList.contains('warn')) setNote(NOTE_DEFAULT, false);
-  if (len > 0) sendTyping();
+  if (len > 0) {
+    sendTyping();
+    scrollDown();
+  }
 });
 
 function sendMessage() {
@@ -1477,6 +1516,7 @@ window.addEventListener('beforeunload', () => {
 /* ------------------------------------------------------------------ boot */
 
 spawnParticles();
+syncViewport();
 newOpeners();
 renderFriends();
 updateFriendBadges();
