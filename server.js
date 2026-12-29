@@ -385,6 +385,8 @@ const queue = [];               // Client[] اللي مستنيين
 const blockedPairs = new Set(); // "sidA|sidB" — اللي اتبلع عنهم بلاغ
 const skipCooldown = new Map(); // "sidA|sidB" -> وقت الـ Skip
 const reportCount = new Map();  // sid -> عدد البلاغات
+const lastSeen = new Map();     // sid -> آخر مرة كان متصل (للأصدقاء بس)
+const LAST_SEEN_MAX = 20000;
 
 let nextClientId = 1;
 let nextRoomId = 1;
@@ -539,6 +541,34 @@ function openRoom(a, b, isFriend) {
   });
   a.send({ t: 'matched', room: room.id, you: 'a', friend: room.friend, peer: peerFor(b, room.friend) });
   b.send({ t: 'matched', room: room.id, you: 'b', friend: room.friend, peer: peerFor(a, room.friend) });
+}
+
+
+/* ------------------------------------------------------------------ */
+/* الحضور: مين أونلاين، وآخر ظهور — للأصدقاء اللي عندهم الـ sid بس     */
+/* ------------------------------------------------------------------ */
+
+function noteLastSeen(sid) {
+  if (!sid) return;
+  lastSeen.set(sid, Date.now());
+  if (lastSeen.size > LAST_SEEN_MAX) lastSeen.delete(lastSeen.keys().next().value);
+}
+
+function presenceOf(sid) {
+  const c = bySid.get(sid);
+  if (c && c.conn.open && !c.invisible) return { online: true, lastSeen: null, hidden: false };
+  if (c && c.invisible) return { online: false, lastSeen: null, hidden: true };
+  return { online: false, lastSeen: lastSeen.get(sid) || null, hidden: false };
+}
+
+function notifyWatchers(sid) {
+  if (!sid) return;
+  const status = presenceOf(sid);
+  for (const c of clients.values()) {
+    if (c.watch && c.watch.has(sid)) {
+      c.send({ t: 'friends_status', status: { [sid]: status } });
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -747,7 +777,9 @@ async function handleMessage(client, raw) {
       const wanted = sanitizeSid(msg.sid);
       const sid = wanted && !sidInUse(wanted) ? wanted : crypto.randomUUID().replace(/-/g, '');
       client.sid = sid;
+      client.invisible = msg.presence === false;
       bySid.set(sid, client);
+      notifyWatchers(sid);
 
       // بلد الاتصال: بنستنى نتيجة اللوكأب (بحد أقصى ~1.2 ثانية) قبل المطابقة
       // عشان الطرف التاني يشوف العلم من أول لحظة.
@@ -880,6 +912,21 @@ async function handleMessage(client, raw) {
       break;
     }
 
+    case 'friends_watch': {
+      const list = Array.isArray(msg.sids) ? msg.sids : [];
+      client.watch = new Set(list.map(sanitizeSid).filter(Boolean).slice(0, 200));
+      const status = {};
+      for (const sid of client.watch) status[sid] = presenceOf(sid);
+      client.send({ t: 'friends_status', status });
+      break;
+    }
+
+    case 'presence': {
+      client.invisible = msg.visible === false;
+      if (client.sid) notifyWatchers(client.sid);
+      break;
+    }
+
     case 'typing': {
       if (client.status !== 'chatting' || !client.room) return;
       const now = Date.now();
@@ -993,11 +1040,16 @@ async function handleMessage(client, raw) {
 }
 
 function onGone(client) {
-  if (client.sid && bySid.get(client.sid) === client) bySid.delete(client.sid);
+  const goneSid = client.sid;
+  if (goneSid && bySid.get(goneSid) === client) {
+    bySid.delete(goneSid);
+    noteLastSeen(goneSid);
+  }
   removeFromQueue(client);
   if (client.room) closeRoom(client.room, client, 'gone');
   client.status = 'idle';
   broadcastStats();
+  if (goneSid) notifyWatchers(goneSid);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1027,6 +1079,11 @@ setInterval(() => {
     room.a.send({ t: 'notice', code: 'game_abandoned' });
     room.b.send({ t: 'notice', code: 'game_abandoned' });
     sendGame(room);
+  }
+
+  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  for (const [sid, at] of lastSeen) {
+    if (at < cutoff) lastSeen.delete(sid);
   }
 
   broadcastStats();

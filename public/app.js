@@ -81,6 +81,7 @@ const el = {
 
   friendsList: $('friends-list'),
   friendsSearch: $('friends-search'),
+  presenceToggle: $('presence-toggle'),
   historyList: $('history-list'),
   historySearch: $('history-search'),
   historyListWrap: $('history-list-wrap'),
@@ -110,6 +111,7 @@ const NOTE_DEFAULT = 'Phone numbers, emails and links are blocked automatically.
 const NOTE_LIMIT = 500;
 const HKEY = 'sc.history';
 const FKEY = 'sc.friends';
+const PKEY = 'sc.presence';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MAX_HISTORY = 40;
 const MAX_FRIENDS = 60;
@@ -170,6 +172,7 @@ let keepState = 'idle';       // idle | asked | friends
 let pendingPing = null;
 let msgCount = 0;
 let friendUnread = 0;
+const friendStatus = new Map();   // sid -> { online, lastSeen, hidden }
 
 const msgNodes = new Map();   // message id -> { row, reacts }
 let reactTarget = null;       // message id the picker is open for
@@ -383,6 +386,28 @@ function addFriend(sid, country) {
   renderFriends();
 }
 
+function loadPresence() {
+  try { return localStorage.getItem(PKEY) !== '0'; } catch { return true; }
+}
+
+function savePresence(on) {
+  try { localStorage.setItem(PKEY, on ? '1' : '0'); } catch { /* ignore */ }
+}
+
+function sendFriendsWatch() {
+  const sids = loadFriends().map((f) => f.sid).slice(0, 200);
+  if (sids.length) send({ t: 'friends_watch', sids });
+}
+
+function presenceLine(sid) {
+  const st = friendStatus.get(sid);
+  if (!st) return { text: 'Checking…', online: false };
+  if (st.online) return { text: 'Online now', online: true };
+  if (st.hidden) return { text: 'Online status hidden', online: false };
+  if (st.lastSeen) return { text: `Last seen ${relTime(st.lastSeen)}`, online: false };
+  return { text: 'Offline', online: false };
+}
+
 function removeFriend(sid) {
   saveFriends(loadFriends().filter((f) => f.sid !== sid));
   renderFriends();
@@ -397,7 +422,7 @@ function connect() {
   socket.addEventListener('open', () => {
     retry = 0;
     // auto:false — the landing page decides when to join the queue.
-    send({ t: 'hello', sid: loadSid(), auto: false });
+    send({ t: 'hello', sid: loadSid(), auto: false, presence: loadPresence() });
   });
 
   socket.addEventListener('message', (event) => {
@@ -554,6 +579,14 @@ function handle(msg) {
     case 'friend_declined':
       toast('They can’t chat right now');
       break;
+
+    case 'friends_status': {
+      if (msg.status && typeof msg.status === 'object') {
+        for (const [sid, st] of Object.entries(msg.status)) friendStatus.set(sid, st);
+        if (tab === 'friends') renderFriends();
+      }
+      break;
+    }
 
     case 'game_declined':
       toast('They said not right now');
@@ -769,6 +802,7 @@ function setTab(name) {
       friendUnread = 0;
       updateFriendBadges();
       renderFriends();
+      sendFriendsWatch();
     }
     if (name === 'history') renderHistory();
   }
@@ -1316,7 +1350,11 @@ function renderFriends() {
 
     const main = node('div', 'row-main');
     main.append(node('strong', null, countryName(f.country) || 'Stranger'));
-    main.append(node('span', null, `Friend since ${relTime(f.since)}`));
+    const p = presenceLine(f.sid);
+    const sub = node('span', 'presence' + (p.online ? ' online' : ''));
+    sub.append(node('i', 'dot'));
+    sub.append(node('span', null, p.text));
+    main.append(sub);
 
     const actions = node('div', 'row-actions');
     const chat = node('button', 'btn btn-soft btn-sm', 'Chat');
@@ -1482,6 +1520,13 @@ el.historyClear.addEventListener('click', () => {
 });
 
 el.friendsSearch.addEventListener('input', renderFriends);
+
+el.presenceToggle.checked = loadPresence();
+el.presenceToggle.addEventListener('change', () => {
+  savePresence(el.presenceToggle.checked);
+  send({ t: 'presence', visible: el.presenceToggle.checked });
+  toast(el.presenceToggle.checked ? 'Friends can see when you are online' : 'You are hidden from friends');
+});
 el.historySearch.addEventListener('input', renderHistory);
 
 /* ------------------------------------------------------------------ acts */

@@ -449,6 +449,59 @@ async function runCountry() {
   demoServer = null;
 }
 
+/* --------------------------------------------------- الأصدقاء أونلاين */
+
+async function runPresence() {
+  const A = await connect('P1');
+  const B = await connect('P2');
+  send(A, { t: 'hello', sid: 'pppppppp1111aaaa' });
+  send(B, { t: 'hello', sid: 'pppppppp2222bbbb' });
+  await waitFor(A, is('hello'), 'hello');
+  await waitFor(B, is('hello'), 'hello');
+  await waitFor(A, is('matched'), 'matched');
+  await waitFor(B, is('matched'), 'matched');
+
+  send(A, { t: 'friend_offer' });
+  await waitFor(A, is('friend_offer_sent'), 'offer sent');
+  await waitFor(B, is('friend_offer'), 'offer');
+  send(B, { t: 'friend_offer' });
+  const okA = await waitFor(A, is('friend_ok'), 'friend ok');
+  await waitFor(B, is('friend_ok'), 'friend ok');
+  const bSid = okA.peer.sid;
+  ok('الاتنين بقوا أصدقاء وكل واحد خد sid التاني');
+
+  send(A, { t: 'friends_watch', sids: [bSid] });
+  const online = await waitFor(A, is('friends_status'), 'status');
+  assert.equal(online.status[bSid].online, true);
+  assert.equal(online.status[bSid].lastSeen, null);
+  ok('الصاحب اللي أونلاين بيبان أونلاين');
+
+  B.ws.close();
+  const offline = await waitFor(A, is('friends_status'), 'offline', 4000);
+  assert.equal(offline.status[bSid].online, false);
+  assert.equal(typeof offline.status[bSid].lastSeen, 'number');
+  ok('لما يقفل، بيبان أوفلاين ومعاه آخر ظهور');
+
+  const C = await connect('P3');
+  send(C, { t: 'hello', sid: 'pppppppp3333cccc', presence: false });
+  await waitFor(C, is('hello'), 'hello');
+  send(A, { t: 'friends_watch', sids: ['pppppppp3333cccc'] });
+  const hidden = await waitFor(A, is('friends_status'), 'hidden');
+  assert.equal(hidden.status['pppppppp3333cccc'].online, false);
+  assert.equal(hidden.status['pppppppp3333cccc'].hidden, true);
+  assert.equal(hidden.status['pppppppp3333cccc'].lastSeen, null);
+  ok('اللي مخفي أونلاين مش بيبان لحد');
+
+  send(C, { t: 'presence', visible: true });
+  const shown = await waitFor(A, is('friends_status'), 'shown');
+  assert.equal(shown.status['pppppppp3333cccc'].online, true);
+  ok('لما يرجّع الظهور، التحديث بيوصل فورًا');
+
+  A.ws.close();
+  C.ws.close();
+  await sleep(200);
+}
+
 /* ------------------------------------------- الدعوات والنقط والريماچ */
 
 async function runGameFlow() {
@@ -656,6 +709,7 @@ async function main() {
   F.ws.close();
   lone.ws.close();
   await sleep(200);
+  await runPresence();
   await runGameFlow();
   await runIce();
   await runReactions();
