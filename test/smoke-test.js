@@ -548,6 +548,94 @@ async function runFriends() {
 
 /* ------------------------------------------------------------- البلد */
 
+async function runSettings() {
+  // سيرفر تجربة نضيف عشان ترتيب البلدان يبقى معروف: EG, BR, EG, BR...
+  const srv = startServer(DEMO_PORT + 2, { SC_DEMO_COUNTRY: 'EG,BR' });
+  const url = `ws://127.0.0.1:${DEMO_PORT + 2}`;
+  await sleep(800);
+
+  // ١) «مين تقابل»: اللي طالب بلد مبيتقابلش مع حد من بلد تانية
+  const a1 = await connect('S1', url);            // EG
+  const a2 = await connect('S2', url);            // BR
+  const a3 = await connect('S3', url);            // EG
+  send(a1, { t: 'hello', sid: 'ssssssss1111aaaa', prefs: { country: 'EG' } });
+  await waitFor(a1, is('hello'), 'hello a1');
+  send(a1, { t: 'start', prefs: { country: 'EG' } });
+  await waitFor(a1, is('waiting'), 'waiting a1');
+
+  send(a2, { t: 'hello', sid: 'ssssssss2222bbbb' });
+  await waitFor(a2, is('hello'), 'hello a2');
+  send(a2, { t: 'start' });
+  await waitFor(a2, is('waiting'), 'waiting a2');
+  await sleep(400);
+  assert.ok(!a1.inbox.some(is('matched')) && !a2.inbox.some(is('matched')));
+  ok('طالب مصر مش بيتطابق مع حد من البرازيل');
+
+  send(a3, { t: 'hello', sid: 'ssssssss3333cccc' });
+  await waitFor(a3, is('hello'), 'hello a3');
+  send(a3, { t: 'start' });
+  const mA1 = await waitFor(a1, is('matched'), 'matched a1');
+  await waitFor(a3, is('matched'), 'matched a3');
+  assert.equal(mA1.peer.country, 'EG');
+  ok('طالب مصر بيتطابق مع واحد من مصر');
+
+  a1.ws.close();
+  a2.ws.close();
+  a3.ws.close();
+  await sleep(200);
+
+  // ٢) «ورّي بلدي» مقفول: الطرف التاني مبيشوفش البلد خالص
+  const b1 = await connect('S4', url);            // BR
+  const b2 = await connect('S5', url);            // EG
+  send(b1, { t: 'hello', sid: 'ssssssss4444dddd', shareCountry: false });
+  await waitFor(b1, is('hello'), 'hello b1');
+  send(b2, { t: 'hello', sid: 'ssssssss5555eeee' });
+  await waitFor(b2, is('hello'), 'hello b2');
+
+  const mB2 = await waitFor(b2, is('matched'), 'matched b2');
+  await waitFor(b1, is('matched'), 'matched b1');
+  assert.equal(mB2.peer.country, null);
+  assert.equal(mB2.peer.hidden, true);
+  assert.ok(!JSON.stringify(mB2).includes('BR'));
+  ok('«ورّي بلدي» مقفول: البلد مش بيتبعت للطرف التاني');
+
+  // ٣) تغيير الإعداد وسط الشات بيوصل للطرف التاني على طول
+  send(b1, { t: 'prefs', shareCountry: true });
+  const live = await waitFor(b2, (m) => m.t === 'peer_country', 'peer_country');
+  assert.equal(live.country, 'BR');
+  assert.equal(live.hidden, false);
+  send(b1, { t: 'prefs', shareCountry: false });
+  const live2 = await waitFor(b2, (m) => m.t === 'peer_country', 'peer_country 2');
+  assert.equal(live2.hidden, true);
+  ok('تغيير «ورّي بلدي» وسط الشات بيوصل فورًا');
+
+  b1.ws.close();
+  b2.ws.close();
+  await sleep(200);
+
+  // ٤) تغيير البلد وانت مستني: بيتطابق على طول لو بقى مناسب
+  const c1 = await connect('S6', url);            // EG
+  const c2 = await connect('S7', url);            // EG
+  send(c1, { t: 'hello', sid: 'ssssssss6666ffff', prefs: { country: 'BR' } });
+  await waitFor(c1, is('hello'), 'hello c1');
+  send(c1, { t: 'start', prefs: { country: 'BR' } });
+  await waitFor(c1, is('waiting'), 'waiting c1');
+  send(c2, { t: 'hello', sid: 'ssssssss7777gggg' });
+  await waitFor(c2, is('hello'), 'hello c2');
+  send(c2, { t: 'start' });
+  await waitFor(c2, is('waiting'), 'waiting c2');
+  await sleep(400);
+  assert.ok(!c1.inbox.some(is('matched')));
+  send(c1, { t: 'prefs', prefs: { country: 'EG' } });
+  await waitFor(c1, is('matched'), 'matched c1');
+  ok('تغيير «مين تقابل» وانت مستني بيعمل مطابقة على طول');
+
+  c1.ws.close();
+  c2.ws.close();
+  await sleep(150);
+  srv.kill();
+}
+
 async function runCountry() {
   demoServer = startServer(DEMO_PORT, { SC_DEMO_COUNTRY: 'EG,BR' });
   await sleep(800);
@@ -956,6 +1044,7 @@ async function main() {
   await runReactions();
   await runFriends();
   await runCountry();
+  await runSettings();
   console.log(`\n  كل الاختبارات نجحت (${passed})\n`);
 }
 

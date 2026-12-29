@@ -104,6 +104,25 @@ const el = {
   historyDate: $('history-date'),
   historyClear: $('history-clear'),
 
+  viewSettings: $('view-settings'),
+  whoToMeet: $('who-to-meet'),
+  whoSub: $('who-to-meet-sub'),
+  setShareCountry: $('set-share-country'),
+  passportRow: $('passport-row'),
+  passportSub: $('passport-sub'),
+  setSaveHistory: $('set-save-history'),
+  setSounds: $('set-sounds'),
+  setDark: $('set-dark'),
+  langRow: $('lang-row'),
+  langSub: $('lang-sub'),
+  langValue: $('lang-value'),
+  transferRow: $('transfer-row'),
+  settingsBack: $('settings-back'),
+  sheet: $('sheet'),
+  sheetTitle: $('sheet-title'),
+  sheetBody: $('sheet-body'),
+  sheetClose: $('sheet-close'),
+
   ping: $('ping'),
   pingFlag: $('ping-flag'),
   pingName: $('ping-name'),
@@ -125,6 +144,8 @@ const HKEY = 'sc.history';
 const FKEY = 'sc.friends';
 const PKEY = 'sc.presence';
 const NKEY = 'sc.notifs';
+const SKEY = 'sc.settings';    // إعدادات الشات — في المتصفح ده بس
+const PPKEY = 'sc.passport';   // الباسبور: بلدان وأيام — في المتصفح ده بس
 const MAX_NOTIFS = 50;
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MAX_HISTORY = 40;
@@ -196,7 +217,7 @@ const INTERESTS = [
   { id: 'art', label: 'Art' },
   { id: 'tech', label: 'Tech' },
 ];
-const prefs = { lang: 'any', interests: [] };
+const prefs = { lang: 'any', interests: [], country: null };
 let gameType = null;
 let gameView = null;
 let pendingInvite = null;
@@ -250,10 +271,14 @@ function flagEmoji(code) {
 }
 
 let regionNames = null;
+let regionLang = 'en';
 function countryName(code) {
   if (typeof code !== 'string' || !/^[A-Za-z]{2}$/.test(code)) return '';
   try {
-    if (!regionNames) regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+    if (!regionNames || regionLang !== appLang) {
+      regionNames = new Intl.DisplayNames([appLang], { type: 'region' });
+      regionLang = appLang;
+    }
     return regionNames.of(code.toUpperCase()) || code.toUpperCase();
   } catch {
     return code.toUpperCase();
@@ -415,7 +440,7 @@ function record(kind, value, mine) {
 
 function finishSession() {
   if (!session) return;
-  if (session.msgs.length) {
+  if (session.msgs.length && settings.saveHistory) {
     const list = loadHistory();
     list.unshift(session);
     saveHistory(list);
@@ -573,7 +598,7 @@ function connect() {
   socket.addEventListener('open', () => {
     retry = 0;
     // auto:false — the landing page decides when to join the queue.
-    send({ t: 'hello', sid: loadSid(), auto: false, presence: loadPresence() });
+    send({ t: 'hello', sid: loadSid(), auto: false, presence: loadPresence(), prefs: prefsForServer(), shareCountry: settings.shareCountry });
   });
 
   socket.addEventListener('message', (event) => {
@@ -610,6 +635,8 @@ function handle(msg) {
   switch (msg.t) {
     case 'hello':
       if (msg.sid) saveSid(msg.sid);
+      if (typeof msg.country !== 'undefined') ownCountry = msg.country || null;
+      renderSettings();
       if (Array.isArray(msg.stickers)) {
         stickers = msg.stickers;
         renderStickers();
@@ -631,7 +658,8 @@ function handle(msg) {
     case 'matched': {
       finishSession();
       const peer = msg.peer || {};
-      showChat(peer.country, msg.friend === true, peer.sid);
+      showChat(peer.country, msg.friend === true, peer.sid, peer.hidden === true);
+      chime('match');
       if (Array.isArray(msg.shared) && msg.shared.length) {
         const labels = msg.shared.map((id) => (INTERESTS.find((i) => i.id === id) || {}).label || id);
         sys(`You both like ${labels.join(' and ')}.`);
@@ -640,6 +668,7 @@ function handle(msg) {
     }
 
     case 'msg':
+      if (msg.mine !== true) chime('message');
       if (msg.mine !== true && tab !== 'chat') {
         notify('message', 'New message', msg.text.slice(0, 80), 'msg');
       }
@@ -692,6 +721,10 @@ function handle(msg) {
 
     case 'notice':
       setNote(noticeText(msg.code), true);
+      break;
+
+    case 'peer_country':
+      setPeer(msg.country, msg.hidden === true);
       break;
 
     case 'peer_left':
@@ -844,7 +877,10 @@ function addMessage({ id, kind, value, mine, into }) {
     box.append(img);
     line.append(box);
   } else {
-    line.append(node('div', 'bubble', value));
+    const bubble = node('div', 'bubble', value);
+    // كل رسالة بتتكتب في اتجاهها هي: عربي يمين، إنجليزي شمال
+    bubble.setAttribute('dir', 'auto');
+    line.append(bubble);
   }
 
   // reaction trigger
@@ -988,6 +1024,7 @@ function setTab(name) {
 
   el.viewFriends.hidden = name !== 'friends';
   el.viewHistory.hidden = name !== 'history';
+  el.viewSettings.hidden = name !== 'settings';
 
   if (name === 'chat') {
     renderPhase();
@@ -1002,6 +1039,7 @@ function setTab(name) {
       sendFriendsWatch();
     }
     if (name === 'history') renderHistory();
+    if (name === 'settings') renderSettings();
   }
 }
 
@@ -1069,9 +1107,15 @@ function stopElapsed() {
   elapsedTimer = null;
 }
 
-function setPeer(code) {
+function setPeer(code, hidden) {
   currentCountry = code || null;
   const name = countryName(code);
+  if (hidden) {
+    el.peerFlag.textContent = '🌍';
+    el.peerCountry.textContent = L('Country hidden', 'البلد مخفي');
+    el.peerCountry.title = L('They keep their country to themselves', 'مبيقولش بلده');
+    return;
+  }
   if (name) {
     el.peerFlag.textContent = flagEmoji(code);
     el.peerCountry.textContent = name;
@@ -1093,7 +1137,7 @@ function updateKeep() {
       : 'Keep in touch';
 }
 
-function showChat(country, isFriend, sid) {
+function showChat(country, isFriend, sid, hidden) {
   stopElapsed();
   closeStickers();
   closeReactPop();
@@ -1116,7 +1160,8 @@ function showChat(country, isFriend, sid) {
   gameView = null;
   clearInvite();
   setChips(null);
-  setPeer(country);
+  setPeer(country, hidden);
+  if (country) passportAdd(country);
   peerSid = sid || null;
   keepState = isFriend ? 'friends' : 'idle';
   updateKeep();
@@ -2285,6 +2330,498 @@ window.addEventListener('beforeunload', () => {
   finishSession();
   if (socket && socket.readyState === WebSocket.OPEN) socket.close();
 });
+
+
+/* ================================================================ settings */
+/* كل إعدادات الشات عايشة في المتصفح ده بس — مفيش أي حاجة بتترفع للسيرفر.   */
+
+const DEFAULT_SETTINGS = {
+  country: null,       // البلد اللي عايز تقابل منها، أو null يعني أي حد
+  shareCountry: true,  // اللي تقابله يشوف بلدك ولا لأ
+  saveHistory: true,   // احفظ الشاتات في السجل
+  sounds: true,
+  dark: true,
+  lang: 'en',
+};
+
+// appLang قبل settings عشان الدوال اللي فوق تقدر تقراها من غير مشاكل
+var appLang = 'en';
+
+function loadSettings() {
+  const out = { ...DEFAULT_SETTINGS };
+  try {
+    const raw = JSON.parse(localStorage.getItem(SKEY) || '{}');
+    if (raw && typeof raw === 'object') {
+      if (raw.country === null) out.country = null;
+      else if (typeof raw.country === 'string' && /^[A-Z]{2}$/.test(raw.country)) out.country = raw.country;
+      if (typeof raw.shareCountry === 'boolean') out.shareCountry = raw.shareCountry;
+      if (typeof raw.saveHistory === 'boolean') out.saveHistory = raw.saveHistory;
+      if (typeof raw.sounds === 'boolean') out.sounds = raw.sounds;
+      if (typeof raw.dark === 'boolean') out.dark = raw.dark;
+      if (raw.lang === 'ar' || raw.lang === 'en') out.lang = raw.lang;
+    }
+  } catch { /* private mode: keep the defaults */ }
+  return out;
+}
+
+let settings = loadSettings();
+let ownCountry = null;
+let audioCtx = null;
+
+function saveSettings() {
+  try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch { /* ignore */ }
+}
+
+function L(en, ar) {
+  return appLang === 'ar' ? ar : en;
+}
+
+function prefsForServer() {
+  return { lang: prefs.lang, interests: prefs.interests, country: settings.country };
+}
+
+function pushPrefs() {
+  prefs.country = settings.country;
+  send({ t: 'prefs', prefs: prefsForServer(), shareCountry: settings.shareCountry });
+}
+
+/* ------------------------------------------------------------- appearance */
+
+function applyTheme() {
+  const html = document.documentElement;
+  html.setAttribute('data-theme', settings.dark ? 'dark' : 'light');
+  html.style.colorScheme = settings.dark ? 'dark' : 'light';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', settings.dark ? '#101114' : '#F5F3EF');
+}
+
+function applyLang() {
+  appLang = settings.lang === 'ar' ? 'ar' : 'en';
+  if (window.I18N) I18N.setLang(appLang);
+  applyTheme();
+  renderSettings();
+  if (tab === 'friends') renderFriends();
+  if (tab === 'history') renderHistory();
+}
+
+/* ---------------------------------------------------------------- sounds */
+
+function chime(kind) {
+  if (!settings.sounds) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = audioCtx || new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime + 0.01;
+    const notes = kind === 'match' ? [659, 988] : [587];
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const at = t0 + i * 0.1;
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(0.075, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.26);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(at);
+      osc.stop(at + 0.3);
+    });
+  } catch { /* no audio, never break the chat */ }
+}
+
+/* -------------------------------------------------------------- passport */
+
+function dayKey(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function loadPassport() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PPKEY) || '{}');
+    const c = raw && typeof raw.c === 'object' && raw.c ? raw.c : {};
+    const d = Array.isArray(raw && raw.d) ? raw.d.filter((x) => typeof x === 'string') : [];
+    const clean = {};
+    for (const [code, n] of Object.entries(c)) {
+      if (/^[A-Z]{2}$/.test(code) && Number.isFinite(n) && n > 0) clean[code] = Math.min(9999, Math.round(n));
+    }
+    return { c: clean, d };
+  } catch {
+    return { c: {}, d: [] };
+  }
+}
+
+function savePassport(p) {
+  try { localStorage.setItem(PPKEY, JSON.stringify(p)); } catch { /* ignore */ }
+}
+
+function passportAdd(code) {
+  if (!code || !/^[A-Za-z]{2}$/.test(code)) return;
+  const p = loadPassport();
+  const up = code.toUpperCase();
+  p.c[up] = (p.c[up] || 0) + 1;
+  const today = dayKey(Date.now());
+  if (!p.d.includes(today)) p.d.push(today);
+  p.d = p.d.slice(-180);
+  savePassport(p);
+  renderSettings();
+}
+
+function passportStats() {
+  const p = loadPassport();
+  const days = new Set(p.d);
+  const list = Object.entries(p.c).sort((a, b) => b[1] - a[1]);
+  let streak = 0;
+  const cursor = new Date();
+  cursor.setHours(12, 0, 0, 0);
+  if (!days.has(dayKey(cursor.getTime()))) cursor.setDate(cursor.getDate() - 1);
+  while (days.has(dayKey(cursor.getTime()))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+    if (streak > 400) break;
+  }
+  return { list, count: list.length, streak, days: p.d.length };
+}
+
+/* ---------------------------------------------------------------- sheets */
+
+function openSheet(title, build) {
+  el.sheetTitle.textContent = title;
+  el.sheetBody.replaceChildren();
+  build(el.sheetBody);
+  el.sheet.hidden = false;
+  if (window.I18N) I18N.refresh();
+}
+
+function closeSheet() {
+  if (el.sheet.hidden) return;
+  el.sheet.hidden = true;
+  el.sheetBody.replaceChildren();
+}
+
+/* --------------------------------------------------------------- country */
+
+const COUNTRY_CODES = ('EG SA AE KW QA BH OM JO LB SY IQ PS YE LY TN DZ MA SD MR SO DJ KM '
+  + 'TR IR IL CY GR IT ES PT FR DE NL BE LU CH AT DK SE NO FI IS IE GB PL CZ SK HU RO BG RS HR '
+  + 'SI BA ME MK AL UA BY LT LV EE MD RU GE AM AZ KZ UZ KG TJ TM MN CN JP KR TW HK MO IN PK BD '
+  + 'LK NP BT MM TH VN KH LA MY SG ID PH BN TL AU NZ FJ PG US CA MX GT BZ SV HN NI CR PA CU DO '
+  + 'HT JM TT BB BS PR CO VE EC PE BO BR AR CL UY PY GY SR ZA NG GH KE ET TZ UG RW BI CD CG CM '
+  + 'CI SN ML BF NE TD GN SL LR TG BJ GM GW GA AO MZ ZW ZM MW BW NA LS SZ MG MU SC CV ST').split(' ');
+
+/* أسماء البلاد بالعربي: بنمرّر الترتيب للترجمة عشان تعرف تحوّل اسم البلد */
+const EN_COUNTRY = new Map();
+try {
+  const en = new Intl.DisplayNames(['en'], { type: 'region' });
+  for (const code of COUNTRY_CODES) {
+    const name = en.of(code);
+    if (name) EN_COUNTRY.set(name, code);
+  }
+} catch { /* no Intl.DisplayNames: country names stay as codes */ }
+
+if (window.I18N && I18N.setCountryResolver) {
+  I18N.setCountryResolver((name) => {
+    const code = EN_COUNTRY.get(name);
+    return code ? countryName(code) : null;
+  });
+}
+
+function sortedCountries() {
+  return COUNTRY_CODES
+    .map((code) => ({ code, name: countryName(code) || code }))
+    .sort((a, b) => a.name.localeCompare(b.name, appLang));
+}
+
+function openCountryPicker() {
+  openSheet(L('Choose who you meet', 'اختار تقابل مين'), (body) => {
+    const search = node('label', 'pick-search');
+    const input = node('input');
+    input.type = 'search';
+    input.placeholder = L('Search a country', 'دوّر على بلد');
+    input.setAttribute('aria-label', L('Search a country', 'دوّر على بلد'));
+    search.append(input);
+    const list = node('div', 'pick-list');
+    const hint = node('p', 'sheet-copy',
+      L('You will only be matched with people from the country you pick. If nobody from there is online, you wait.',
+        'هتتقابل بس مع ناس من البلد اللي تختارها. لو مفيش حد منها أونلاين، هتستنى.'));
+    body.append(search, hint, list);
+
+    const choose = (code) => {
+      settings.country = code;
+      saveSettings();
+      pushPrefs();
+      prefs.country = code;
+      renderSettings();
+      closeSheet();
+      if (phase === 'search') {
+        el.searchSub.textContent = code
+          ? L(`Waiting for someone from ${countryName(code)}…`, `مستنيين حد من ${countryName(code)}…`)
+          : L('You’ll be connected the moment another person arrives.', 'هنتوصّل أول ما حد تاني يوصل.');
+      }
+      toast(code ? L(`Looking for people from ${countryName(code)}.`, `بندور على ناس من ${countryName(code)}.`)
+        : L('Looking for anyone, anywhere.', 'بندور على أي حد، من أي مكان.'));
+    };
+
+    const draw = () => {
+      const q = input.value.trim().toLowerCase();
+      list.replaceChildren();
+      if (!q || 'anyone anywhere'.includes(q) || (appLang === 'ar' && 'أي حد'.includes(q))) {
+        const any = node('button', 'pick-item' + (settings.country ? '' : ' on'), null);
+        any.type = 'button';
+        any.append(node('span', 'pick-flag', '🌍'), node('span', '', L('Anyone, anywhere', 'أي حد، من أي مكان')));
+        any.addEventListener('click', () => choose(null));
+        list.append(any);
+      }
+      const rows = sortedCountries().filter((c) => !q || c.name.toLowerCase().includes(q));
+      if (!rows.length) {
+        list.append(node('p', 'pick-empty', L('No country matches that.', 'مفيش بلد بالاسم ده.')));
+        return;
+      }
+      for (const c of rows) {
+        const b = node('button', 'pick-item' + (settings.country === c.code ? ' on' : ''), null);
+        b.type = 'button';
+        const name = node('span', '', c.name);
+        b.append(node('span', 'pick-flag', flagEmoji(c.code)), name);
+        if (ownCountry && c.code === ownCountry) {
+          name.append(node('em', '', L(' · your country', ' · بلدك')));
+        }
+        b.addEventListener('click', () => choose(c.code));
+        list.append(b);
+      }
+    };
+
+    input.addEventListener('input', draw);
+    draw();
+    setTimeout(() => input.focus(), 60);
+  });
+}
+
+/* -------------------------------------------------------------- passport */
+
+function openPassport() {
+  openSheet(L('Your passport', 'الباسبور بتاعك'), (body) => {
+    const st = passportStats();
+    const stats = node('div', 'pp-stats');
+    const box = (num, label) => {
+      const b = node('div', 'pp-stat');
+      b.append(node('b', '', String(num)), node('span', '', label));
+      return b;
+    };
+    stats.append(
+      box(st.count, L('countries', 'بلدان')),
+      box(st.streak, appLang === 'ar' ? 'أيام ورا بعض' : 'days in a row'),
+    );
+    body.append(stats, node('p', 'sheet-copy',
+      L('Every country you met here, counted on this device.', 'كل بلد قابلت حد منها هنا، محسوب على الجهاز ده.')));
+
+    if (!st.list.length) {
+      body.append(node('p', 'pick-empty', L('Nothing yet — meet someone and your passport starts.',
+        'مفيش حاجة لسه — قابل حد وباسبورك يبدأ.')));
+      return;
+    }
+    const list = node('div', 'pp-list');
+    for (const [code, n] of st.list) {
+      const row = node('div', 'pp-item');
+      row.append(
+        node('span', 'pick-flag', flagEmoji(code)),
+        node('span', '', countryName(code) || code),
+        node('em', '', L(`${n} chat${n === 1 ? '' : 's'}`, `${n} شات`)),
+      );
+      list.append(row);
+    }
+    body.append(list);
+  });
+}
+
+/* --------------------------------------------------------------- transfer */
+
+function downloadData() {
+  const payload = {
+    app: 'stranger',
+    v: 1,
+    at: Date.now(),
+    friends: loadFriends(),
+    history: loadHistory(),
+    passport: loadPassport(),
+    settings,
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `stranger-${dayKey(Date.now())}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast(L('Saved to a file.', 'اتحفظ في ملف.'));
+}
+
+function restoreData(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data = null;
+    try { data = JSON.parse(String(reader.result)); } catch { data = null; }
+    if (!data || data.app !== 'stranger' || !data.v) {
+      toast(L('That file is not one of ours.', 'الملف ده مش من عندنا.'));
+      return;
+    }
+    // الأصحاب: دمج من غير تكرار
+    if (Array.isArray(data.friends)) {
+      const mine = loadFriends();
+      const seen = new Set(mine.map((f) => f.sid));
+      for (const f of data.friends) {
+        if (f && typeof f.sid === 'string' && !seen.has(f.sid)) { mine.push(f); seen.add(f.sid); }
+      }
+      saveFriends(mine.slice(0, MAX_FRIENDS));
+    }
+    // السجل: دمج من غير تكرار، والأحدث الأول
+    if (Array.isArray(data.history)) {
+      const mine = loadHistory();
+      const seen = new Set(mine.map((h) => h.at));
+      for (const h of data.history) {
+        if (h && typeof h.at === 'number' && Array.isArray(h.msgs) && !seen.has(h.at)) mine.push(h);
+      }
+      saveHistory(mine.sort((a, b) => b.at - a.at).slice(0, MAX_HISTORY));
+    }
+    // الباسبور: أعلى عدد لكل بلد، وكل الأيام
+    if (data.passport && typeof data.passport === 'object') {
+      const mine = loadPassport();
+      const c = data.passport.c && typeof data.passport.c === 'object' ? data.passport.c : {};
+      for (const [code, n] of Object.entries(c)) {
+        if (!/^[A-Z]{2}$/.test(code) || !Number.isFinite(n)) continue;
+        mine.c[code] = Math.max(mine.c[code] || 0, Math.round(n));
+      }
+      if (Array.isArray(data.passport.d)) {
+        const days = new Set(mine.d);
+        for (const day of data.passport.d) if (typeof day === 'string') days.add(day);
+        mine.d = Array.from(days).sort().slice(-180);
+      }
+      savePassport(mine);
+    }
+    // الإعدادات
+    if (data.settings && typeof data.settings === 'object') {
+      const s = data.settings;
+      if (s.country === null || (typeof s.country === 'string' && /^[A-Z]{2}$/.test(s.country))) settings.country = s.country;
+      for (const k of ['shareCountry', 'saveHistory', 'sounds', 'dark']) {
+        if (typeof s[k] === 'boolean') settings[k] = s[k];
+      }
+      if (s.lang === 'ar' || s.lang === 'en') settings.lang = s.lang;
+      saveSettings();
+      applyLang();
+      pushPrefs();
+    }
+    renderSettings();
+    renderFriends();
+    renderHistory();
+    closeSheet();
+    toast(L('Restored. Everything is back.', 'اترجّع. كله رجع.'));
+  };
+  reader.readAsText(file);
+}
+
+function openTransfer() {
+  openSheet(L('Move to a new phone', 'انقل لموبايل جديد'), (body) => {
+    body.append(node('p', 'sheet-copy',
+      L('Your friends, history, passport and these settings go into one file. Move it to the new phone yourself and restore it there. Nothing is uploaded.',
+        'أصحابك وسجلك وباسبورك والإعدادات بيتجمعوا في ملف واحد. انقله للموبايل الجديد بنفسك وارجّعه هناك. مفيش حاجة بتترفع.')));
+
+    const actions = node('div', 'sheet-actions');
+    const save = node('button', 'btn btn-primary', null);
+    save.type = 'button';
+    save.textContent = L('Download your data', 'نزّل بياناتك');
+    save.addEventListener('click', downloadData);
+
+    const input = node('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.hidden = true;
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (file) restoreData(file);
+    });
+
+    const load = node('button', 'btn btn-ghost', null);
+    load.type = 'button';
+    load.textContent = L('Restore from a file', 'رجّع من ملف');
+    load.addEventListener('click', () => input.click());
+
+    actions.append(save, load, input);
+    body.append(actions);
+  });
+}
+
+/* ----------------------------------------------------------- render + wire */
+
+function countLabel(n, enOne, enMany, arOne, arMany) {
+  if (appLang === 'ar') return n === 1 ? arOne : `${n} ${arMany}`;
+  return `${n} ${n === 1 ? enOne : enMany}`;
+}
+
+function renderSettings() {
+  if (!el.viewSettings) return;
+  const st = passportStats();
+  el.whoSub.textContent = settings.country
+    ? L(`People from ${countryName(settings.country)}`, `ناس من ${countryName(settings.country)}`)
+    : L('Anyone, anywhere', 'أي حد، من أي مكان');
+  el.setShareCountry.checked = settings.shareCountry;
+  el.setSaveHistory.checked = settings.saveHistory;
+  el.setSounds.checked = settings.sounds;
+  el.setDark.checked = settings.dark;
+  el.passportSub.textContent = st.count
+    ? `${countLabel(st.count, 'country', 'countries', 'بلد واحد', 'بلدان')} · ${countLabel(st.streak, 'day', 'days', 'يوم واحد', 'أيام')}${appLang === 'ar' ? ' ورا بعض' : ' in a row'}`
+    : L('No countries yet', 'مفيش بلدان لسه');
+  el.langValue.textContent = appLang === 'ar' ? 'English' : 'العربية';
+  el.langSub.textContent = appLang === 'ar'
+    ? 'شاشات الشات بالعربي.'
+    : 'The chat screens are in English.';
+}
+
+el.whoToMeet.addEventListener('click', openCountryPicker);
+el.passportRow.addEventListener('click', openPassport);
+el.transferRow.addEventListener('click', openTransfer);
+el.settingsBack.addEventListener('click', () => setTab('chat'));
+el.sheetClose.addEventListener('click', closeSheet);
+el.sheet.addEventListener('click', (e) => { if (e.target === el.sheet) closeSheet(); });
+
+el.setShareCountry.addEventListener('change', () => {
+  settings.shareCountry = el.setShareCountry.checked;
+  saveSettings();
+  pushPrefs();
+});
+
+el.setSaveHistory.addEventListener('change', () => {
+  settings.saveHistory = el.setSaveHistory.checked;
+  saveSettings();
+  if (!settings.saveHistory) toast(L('New chats will not be saved in History.', 'الشاتات الجديدة مش هتتحفظ في السجل.'));
+});
+
+el.setSounds.addEventListener('change', () => {
+  settings.sounds = el.setSounds.checked;
+  saveSettings();
+  if (settings.sounds) chime('match');
+});
+
+el.setDark.addEventListener('change', () => {
+  settings.dark = el.setDark.checked;
+  saveSettings();
+  applyTheme();
+});
+
+el.langRow.addEventListener('click', () => {
+  settings.lang = settings.lang === 'ar' ? 'en' : 'ar';
+  saveSettings();
+  applyLang();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !el.sheet.hidden) closeSheet();
+});
+
+/* أول ما الصفحة تفتح: طبّق الإعدادات المحفوظة */
+applyLang();
+prefs.country = settings.country;
 
 /* ------------------------------------------------------------------ boot */
 

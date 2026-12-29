@@ -403,6 +403,8 @@ class Client {
     this.ip = ip || '';          // بيفضل على السيرفر، مبيتبعتش لأي حد
     this.country = null;         // ISO code أو null
     this.countryPromise = countryForConnection(this.ip);
+    this.shareCountry = true;    // من الإعدادات: بيشوفوا بلده ولا لأ
+    this.prefs = { lang: 'any', interests: [], country: null };
     this.sid = null;
     this.room = null;
     this.status = 'idle';        // idle | waiting | chatting
@@ -463,7 +465,20 @@ function cleanPrefs(raw) {
   const interests = Array.isArray(p.interests)
     ? p.interests.filter((i) => INTERESTS.includes(i)).slice(0, 8)
     : [];
-  return { lang, interests };
+  // بلد معيّن يختاره العميل من الإعدادات: كود ISO بس، أو null يعني أي حد
+  const country = typeof p.country === 'string' && /^[A-Z]{2}$/.test(p.country.trim().toUpperCase())
+    ? p.country.trim().toUpperCase()
+    : null;
+  return { lang, interests, country };
+}
+
+/** بلد اللي بيدور على حد: لو حد طالب بلد، التاني لازم يكون منها فعلًا. */
+function countryOk(a, b) {
+  const wa = (a.prefs && a.prefs.country) || null;
+  const wb = (b.prefs && b.prefs.country) || null;
+  if (wa && b.country !== wa) return false;
+  if (wb && a.country !== wb) return false;
+  return true;
 }
 
 /** نتيجة التوافق: -1 يعني لغة مختلفة تمامًا (مش بنطابقهم)، وأعلى أحسن. */
@@ -547,6 +562,7 @@ function tryMatch() {
       const a = queue[i];
       const b = queue[j];
       if (!usable(a, b)) continue;
+      if (!countryOk(a, b)) continue;
       const score = prefsScore(a, b);
       if (score > bestScore) {
         bestScore = score;
@@ -561,7 +577,7 @@ function tryMatch() {
     if (!waited) return;
     for (let i = 0; i < queue.length && !best; i++) {
       for (let j = i + 1; j < queue.length; j++) {
-        if (usable(queue[i], queue[j])) { best = [i, j]; break; }
+        if (usable(queue[i], queue[j]) && countryOk(queue[i], queue[j])) { best = [i, j]; break; }
       }
     }
     if (!best) return;
@@ -600,7 +616,8 @@ function openRoom(a, b, isFriend) {
   // كل واحد بياخد بلد التاني (كود ISO بس — مفيش IP).
   // الـ sid بيتبعت بس في شات الأصدقاء، عشان الاتنين يعرفوا يكلموا بعض تاني.
   const peerFor = (other, withSid) => ({
-    country: other.country || null,
+    country: other.shareCountry === false ? null : (other.country || null),
+    hidden: other.shareCountry === false,
     ...(withSid && other.sid ? { sid: other.sid } : {}),
   });
   const shared = sharedInterests(a, b);
@@ -866,6 +883,7 @@ async function handleMessage(client, raw) {
   switch (msg.t) {
     case 'hello': {
       client.prefs = cleanPrefs(msg.prefs);
+      client.shareCountry = msg.shareCountry !== false;
       const wanted = sanitizeSid(msg.sid);
       const sid = wanted && !sidInUse(wanted) ? wanted : crypto.randomUUID().replace(/-/g, '');
       client.sid = sid;
@@ -884,12 +902,29 @@ async function handleMessage(client, raw) {
       }
       if (!client.conn.open) return;
 
-      client.send({ t: 'hello', sid, stickers: stickerCatalog(), ice: icebreakers.catalog() });
+      client.send({ t: 'hello', sid, country: client.country || null, stickers: stickerCatalog(), ice: icebreakers.catalog() });
       client.send({ t: 'stats', online: clients.size, waiting: countWaiting() });
 
       // مطابقة أوتوماتيك: مفيش زرار Start.
       // auto:false يعني العميل عايز يفضل في اللاندنج لحد ما يدوس Start.
       if (msg.auto !== false) enqueue(client);
+      break;
+    }
+
+    case 'prefs': {
+      const before = client.shareCountry;
+      if (msg.prefs) client.prefs = cleanPrefs(msg.prefs);
+      if (msg.shareCountry !== undefined) client.shareCountry = msg.shareCountry !== false;
+      // لو غيّر «هوّن بلدي» وهو في شات، الطرف التاني لازم يشوف التغيير على طول
+      if (client.room && before !== client.shareCountry) {
+        const other = client.room.a === client ? client.room.b : client.room.a;
+        other.send({
+          t: 'peer_country',
+          country: client.shareCountry ? (client.country || null) : null,
+          hidden: !client.shareCountry,
+        });
+      }
+      if (client.status === 'waiting') tryMatch();
       break;
     }
 
@@ -1088,8 +1123,8 @@ async function handleMessage(client, raw) {
       const other = room.a === client ? room.b : room.a;
       room.offers[side] = true;
       if (room.offers.a && room.offers.b) {
-        room.a.send({ t: 'friend_ok', peer: { sid: room.b.sid, country: room.b.country || null } });
-        room.b.send({ t: 'friend_ok', peer: { sid: room.a.sid, country: room.a.country || null } });
+        room.a.send({ t: 'friend_ok', peer: { sid: room.b.sid, country: room.b.shareCountry === false ? null : (room.b.country || null) } });
+        room.b.send({ t: 'friend_ok', peer: { sid: room.a.sid, country: room.a.shareCountry === false ? null : (room.a.country || null) } });
       } else {
         client.send({ t: 'friend_offer_sent' });
         other.send({ t: 'friend_offer' });
@@ -1111,7 +1146,7 @@ async function handleMessage(client, raw) {
         client.send({ t: 'friend_error', code: 'busy' });
         return;
       }
-      target.send({ t: 'friend_ping', from: { sid: client.sid, country: client.country || null } });
+      target.send({ t: 'friend_ping', from: { sid: client.sid, country: client.shareCountry === false ? null : (client.country || null) } });
       client.send({ t: 'friend_ping_sent', sid: target.sid });
       break;
     }
