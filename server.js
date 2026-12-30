@@ -206,7 +206,7 @@ function serveStatic(req, res) {
     }
     if (pathname === '/push/key') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ key: vapidKeys ? vapidKeys.publicKey : null, ready: Boolean(webpush) }));
+      res.end(JSON.stringify({ key: vapidKeys ? vapidKeys.publicKey : null, ready: Boolean(webpush), why: pushError }));
       return;
     }
     if (pathname === '/push/subscribe') {
@@ -624,7 +624,8 @@ const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
 /* إشعارات الموبايل: مفاتيح VAPID بتتولد مع كل تشغيل، والاشتراكات في الذاكرة.
    يعني بعد أي إعادة تشغيل لازم الصفحة تتفتح تاني عشان تسجّل نفسها. */
 let webpush = null;
-try { webpush = require('web-push'); } catch { webpush = null; }
+let pushError = null;
+try { webpush = require('web-push'); } catch (err) { webpush = null; pushError = String(err && err.message ? err.message : err).slice(0, 200); }
 let vapidKeys = null;
 if (webpush) {
   vapidKeys = webpush.generateVAPIDKeys();
