@@ -3840,3 +3840,11 @@ body.is-swiping .tab-indicator { transition: none; }
     will-change: auto;
   }
 }
+
+/* بحث ثابت: كلمة stranger? بس، بدون أي حركة */
+.meet, .meet-stage, .meet-art, .meet-word, .meet-stage .arc, .meet-stage .head, .meet-stage .hand-join { display: none !important; animation: none !important; }
+.meet-static { display: flex; justify-content: center; align-items: center; margin: 0 auto 18px; }
+.meet-static img { width: 232px; height: auto; display: block; }
+.meet-static .word-on-light { display: none; }
+html[data-theme='light'] .meet-static .word-on-dark { display: none; }
+html[data-theme='light'] .meet-static .word-on-light { display: block; }
