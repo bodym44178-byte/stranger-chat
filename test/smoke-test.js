@@ -19,6 +19,25 @@ const DEMO_PORT = 3101;
 const DEMO_URL = `ws://127.0.0.1:${DEMO_PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const net = require('node:net');
+
+/** بنستنى البورت يفتح بدل ما نفترض إن السيرفر قام في وقت معين */
+function waitPort(port, ms = 15000) {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const tick = () => {
+      const sock = net.connect(port, '127.0.0.1');
+      sock.once('connect', () => { sock.destroy(); resolve(); });
+      sock.once('error', () => {
+        sock.destroy();
+        if (Date.now() - started > ms) reject(new Error(`server did not open port ${port}`));
+        else setTimeout(tick, 100);
+      });
+    };
+    tick();
+  });
+}
+
 function startServer(port, env = {}) {
   return spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, PORT: String(port), ...env },
@@ -89,7 +108,7 @@ async function inviteGame(a, b, name) {
 /* --------------------------------------------------- الاختبارات الأساسية */
 
 async function runCore() {
-  await sleep(700); // استنى السيرفر يقوم
+  await waitPort(PORT);
 
   const A = await connect('A');
   const B = await connect('B');
@@ -422,7 +441,7 @@ async function runCapacity() {
   const fastPort = DEMO_PORT + 3;
   const fastUrl = `ws://127.0.0.1:${fastPort}`;
   const fast = startServer(fastPort, { PREF_FALLBACK_MS: '700' });
-  await sleep(900);
+  await waitPort(fastPort);
   let up = false;
   for (let i = 0; i < 20 && !up; i += 1) {
     up = await new Promise((resolve) => {
@@ -468,7 +487,7 @@ async function runReports() {
   const port = DEMO_PORT + 6;
   const url = `ws://127.0.0.1:${port}`;
   const srv = startServer(port, { REPORTS_TOKEN: 'testtoken' });
-  await sleep(900);
+  await waitPort(port);
 
   const V = await connect('RV', url);
   send(V, { t: 'hello', sid: 'victim00001111', auto: false });
@@ -555,7 +574,7 @@ async function runReconnect() {
   const port = DEMO_PORT + 5;
   const url = `ws://127.0.0.1:${port}`;
   const srv = startServer(port, { RECONNECT_GRACE_MS: '1200' });
-  await sleep(900);
+  await waitPort(port);
 
   const A = await connect('RC1', url);
   const B = await connect('RC2', url);

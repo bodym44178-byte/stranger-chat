@@ -24,6 +24,11 @@
     'Notifications': 'الإشعارات',
     'Waiting for you': 'مستنية ليك',
     'Phone notifications': 'إشعارات الموبايل',
+    'Notifications are blocked for this site. Tap the settings icon next to the address, open Permissions, set Notifications to Allow.':
+      'الإشعارات مقفولة للموقع ده. دوس على أيقونة الإعدادات جنب العنوان، افتح Permissions، وخلّي Notifications على Allow.',
+    'Then come back to this tab — it switches itself on. No reload needed.':
+      'وبعدين ارجع للتاب ده — هيشتغل لوحده. مش محتاج تعمل reload.',
+    'Notifications are blocked — the steps are under this row': 'الإشعارات مقفولة — الخطوات تحت الصف ده',
     'Hear when a friend leaves you a message, even with this page closed. Works while the server is up.':
       'اعرف لما صاحبك يسيبلك رسالة، حتى لو الصفحة مقفولة. شغال طول ما السيرفر شغال.',
     'Not supported': 'مش مدعوم',

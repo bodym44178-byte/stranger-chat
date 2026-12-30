@@ -3766,9 +3766,12 @@ function urlB64ToUint8(base64) {
   return out;
 }
 
+const pushHint = document.getElementById('push-hint');
+
 function paintPush(state) {
   if (!pushState) return;
   pushState.textContent = state;
+  if (pushHint) pushHint.hidden = state !== 'Blocked';
 }
 
 async function subscribePush() {
@@ -3807,7 +3810,11 @@ async function refreshPushState() {
 if (pushRow) {
   pushRow.addEventListener('click', async () => {
     if (!pushSupported()) { toast('This browser cannot show notifications'); return; }
-    if (Notification.permission === 'denied') { toast('Notifications are blocked for this site in the browser settings'); return; }
+    if (Notification.permission === 'denied') {
+      paintPush('Blocked');
+      toast('Notifications are blocked — the steps are under this row');
+      return;
+    }
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (perm !== 'granted') { paintPush('Off'); return; }
     try {
@@ -3822,3 +3829,9 @@ if (pushRow) {
 }
 
 window.addEventListener('load', () => { refreshPushState().catch(() => {}); });
+
+// لو رجع للتاب بعد ما ظبط الإذن من إعدادات المتصفح: بيتظبط لوحده
+window.addEventListener('focus', () => { refreshPushState().catch(() => {}); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshPushState().catch(() => {});
+});
