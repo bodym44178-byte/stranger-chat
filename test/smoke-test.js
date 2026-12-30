@@ -294,6 +294,106 @@ async function runScoreGames(E, F) {
   }
 }
 
+/* ------------------------------------------- السعة: مطابقة وإحصائيات */
+
+async function runCapacity() {
+  // 1) دفعة واحدة: كلهم بيتطابقوا، ومحدش يفضل معلق في الطابور
+  const burst = [];
+  for (let i = 0; i < 12; i += 1) {
+    const c = await connect('B' + i);
+    send(c, { t: 'hello', sid: `burst${String(i).padStart(8, '0')}x` });
+    await waitFor(c, is('hello'), 'hello burst');
+    burst.push(c);
+  }
+  burst.forEach((c) => send(c, { t: 'start' }));
+  const settled = await Promise.all(burst.map((c) => waitFor(c, is('matched'), 'burst match', 4000)
+    .then((m) => m).catch(() => null)));
+  const matched = settled.filter(Boolean);
+  // ممكن واحد منهم يتطابق مع اللي كان مستني من اختبار قبل ده، فبنسيب واحد
+  assert.ok(matched.length >= 11, `اتطابق ${matched.length} من 12`);
+  const rooms = new Set(matched.map((m) => m.room));
+  assert.equal(rooms.size, Math.ceil(matched.length / 2), 'كل اتنين في غرفة لوحدهم');
+  ok('دفعة من ١٢ واحد بيتطابقوا كلهم تقريبًا في أزواج من غير ما حد يعلق');
+  burst.forEach((c) => c.ws.close());
+  await sleep(300);
+
+  // 2) الأرقام اللي الشاشة بتوريها لسه صح بعد تجميع الإحصائيات
+  const S = await connect('ST1');
+  send(S, { t: 'hello', sid: 'statssss1111aaaa' });
+  await waitFor(S, is('hello'), 'hello stats');
+  send(S, { t: 'start' });
+  const st = await waitFor(S, (m) => m.t === 'stats' && m.waiting >= 1, 'stats waiting', 3000);
+  assert.ok(st.online >= 1);
+  assert.ok(st.waiting >= 1);
+  ok('الإحصائيات بتبعت الأرقام الصح (online و waiting)');
+  send(S, { t: 'cancel' });
+  await waitFor(S, is('idle'), 'idle after cancel');
+  S.ws.close();
+  await sleep(200);
+
+  // 3) صورة ثم رياكشن عليها: الرسالة لسه ليها id بعد ما البيانات اتشالت من الذاكرة
+  const P = await connect('IM3');
+  const Q = await connect('IM4');
+  send(P, { t: 'hello', sid: 'imgimgimg1111aaaa' });
+  send(Q, { t: 'hello', sid: 'imgimgimg2222bbbb' });
+  await waitFor(P, is('hello'), 'hello img');
+  await waitFor(Q, is('hello'), 'hello img');
+  await waitFor(P, is('matched'), 'matched img');
+  await waitFor(Q, is('matched'), 'matched img');
+  send(P, { t: 'image', data: TINY_PNG });
+  const img = await waitFor(Q, is('image'), 'image');
+  assert.ok(img.data.startsWith('data:image/png;base64,'));
+  send(Q, { t: 'react', id: img.id, emoji: '❤️' });
+  const back = await waitFor(P, is('react'), 'reaction on image');
+  assert.equal(back.id, img.id);
+  assert.deepEqual(back.reactions, [{ e: '\u2764\ufe0f', n: 1, mine: false }]);
+  ok('الريآكشن على صورة لسه شغال (الـ id محفوظ والبايتات لأ)');
+  P.ws.close();
+  Q.ws.close();
+  await sleep(200);
+
+  // 4) زمن الانتظار (20 ثانية في الأصل): سيرفر بيعدّي بسرعة للاختبار
+  const fastPort = DEMO_PORT + 3;
+  const fastUrl = `ws://127.0.0.1:${fastPort}`;
+  const fast = startServer(fastPort, { PREF_FALLBACK_MS: '700' });
+  await sleep(900);
+  let up = false;
+  for (let i = 0; i < 20 && !up; i += 1) {
+    up = await new Promise((resolve) => {
+      const probe = new WebSocket(fastUrl);
+      probe.addEventListener('open', () => { probe.close(); resolve(true); });
+      probe.addEventListener('error', () => resolve(false));
+    });
+    if (!up) await sleep(150);
+  }
+  assert.ok(up, 'سيرفر الاختبار فتح');
+  const X = await connect('FB1', fastUrl);
+  const Y = await connect('FB2', fastUrl);
+  const Z = await connect('FB3', fastUrl);
+  send(X, { t: 'hello', sid: 'fallback1111aaaa', prefs: { lang: 'ar' } });
+  send(Y, { t: 'hello', sid: 'fallback2222bbbb', prefs: { lang: 'en' } });
+  await waitFor(X, is('hello'), 'hello fb');
+  await waitFor(Y, is('hello'), 'hello fb');
+  await sleep(350);
+  assert.ok(!X.inbox.some(is('matched')) && !Y.inbox.some(is('matched')), 'لسه بدري على المطابقة العشوائية');
+  // عدّى زمن الانتظار: أي حد جديد بيدخّل بيشغّل المطابقة العشوائية
+  await sleep(500);
+  send(Z, { t: 'hello', sid: 'fallback3333cccc', prefs: { lang: 'de' } });
+  await waitFor(Z, is('hello'), 'hello fb');
+  const fallbackMatch = await Promise.race([
+    waitFor(X, is('matched'), 'fallback X', 2000),
+    waitFor(Y, is('matched'), 'fallback Y', 2000),
+    waitFor(Z, is('matched'), 'fallback Z', 2000),
+  ]);
+  assert.ok(fallbackMatch && fallbackMatch.room);
+  ok('بعد زمن الانتظار بيتطابقوا عشوائي زي الأول');
+  X.ws.close();
+  Y.ws.close();
+  Z.ws.close();
+  await sleep(200);
+  fast.kill();
+}
+
 async function runGames(E, F) {
   // ------------------------------------------------ إكس-أو
   const start = await inviteGame(E, F, 'ttt');
@@ -1213,6 +1313,7 @@ async function main() {
   const { E, F, lone } = await runMatching();
   await runGames(E, F);
   await runScoreGames(E, F);
+  await runCapacity();
   E.ws.close();
   F.ws.close();
   lone.ws.close();

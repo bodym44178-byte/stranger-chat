@@ -35,7 +35,7 @@ const MAX_IMAGES_PER_ROOM = 10;
 const IMAGE_GAP_MS = 4000;   // آخر ٢٠٠ رسالة في الغرفة، عشان الرياكشنز
 const TYPING_GAP_MS = 1200;  // أقصى تكرار لإشعار "بيكتب" من نفس العميل
 const SKIP_COOLDOWN_MS = 30 * 1000;
-const PREF_FALLBACK_MS = 20 * 1000; // لو مفيش توافق، بنطابق عشوائي بعد شوية // مش هنرجع نطابق نفس الشخصين على طول بعد Skip
+const PREF_FALLBACK_MS = Number(process.env.PREF_FALLBACK_MS) || 20 * 1000; // لو مفيش توافق، بنطابق عشوائي بعد شوية // مش هنرجع نطابق نفس الشخصين على طول بعد Skip
 
 /* ------------------------------------------------------------------ */
 /* ملفات الموقع                                                        */
@@ -391,6 +391,7 @@ const blockedPairs = new Set(); // "sidA|sidB" — اللي اتبلع عنهم 
 const skipCooldown = new Map(); // "sidA|sidB" -> وقت الـ Skip
 const reportCount = new Map();  // sid -> عدد البلاغات
 const lastSeen = new Map();     // sid -> آخر مرة كان متصل (للأصدقاء بس)
+const watchers = new Map();     // sid -> Set<Client> اللي بيتابعوا ظهوره
 const LAST_SEEN_MAX = 20000;
 
 let nextClientId = 1;
@@ -435,10 +436,29 @@ function sidInUse(sid) {
   return false;
 }
 
+/*
+  الإحصائيات: أي تغيير في العدد كان بيتبعت لكل واحد متصل على طول، فكل دخول
+  أو خروج كان بيكلّف قد كل المتصلين. دلوقتي التغييرات بتتلم في نافذة صغيرة
+  وبتتبعت مرة واحدة بالأرقام النهائية — نفس الأرقام اللي الشاشة بتوريها.
+*/
+const STATS_COALESCE_MS = 150;
+let statsTimer = null;
+let statsSent = { online: -1, waiting: -1 };
+
 function broadcastStats() {
+  if (statsTimer) return;
+  statsTimer = setTimeout(flushStats, STATS_COALESCE_MS);
+  if (statsTimer.unref) statsTimer.unref();
+}
+
+function flushStats() {
+  statsTimer = null;
   let waiting = 0;
   for (const c of clients.values()) if (c.status === 'waiting') waiting++;
-  const payload = { t: 'stats', online: clients.size, waiting };
+  const online = clients.size;
+  if (online === statsSent.online && waiting === statsSent.waiting) return;
+  statsSent = { online, waiting };
+  const payload = { t: 'stats', online, waiting };
   for (const c of clients.values()) c.send(payload);
 }
 
@@ -520,7 +540,7 @@ function enqueue(client) {
     }
   }, MAX_WAIT_MS);
 
-  tryMatch();
+  tryMatch(client);
 
   // لو لسه مستني، نبلغه إنه في الطابور
   if (client.status === 'waiting') {
@@ -542,58 +562,104 @@ function removeFromQueue(client) {
   client.waitTimer = null;
 }
 
-function tryMatch() {
-  // نظّف الطابور من اللي قفل أو مش مستني
+function usablePair(a, b) {
+  return Boolean(
+    a.sid && b.sid && a.sid !== b.sid
+    && !blockedPairs.has(pairKey(a.sid, b.sid))
+    && !recentSkip(a.sid, b.sid),
+  );
+}
+
+/**
+ * أحسن شريك لعميل واحد: لفة واحدة على الطابور.
+ * قبل كده كنا بنقارن كل واحد بكل واحد (n×n) مع كل دخول، وده اللي كان بيجمّد
+ * السيرفر لما الطابور يكبر. الاختيار نفسه لسه بنفس الدرجات: اللغة أهم،
+ * وبعدها الاهتمامات المشتركة (بحد أقصى 3).
+ */
+function findBestPartner(client) {
+  let best = null;
+  let bestScore = 0;
+  for (const other of queue) {
+    if (other === client) continue;
+    if (!other.conn.open || other.status !== 'waiting') continue;
+    if (!usablePair(client, other)) continue;
+    if (!countryOk(client, other)) continue;
+    const score = prefsScore(client, other);
+    if (score > bestScore) {
+      bestScore = score;
+      best = other;
+    }
+  }
+  return best;
+}
+
+/** أول واحد ينفع من غير ما نبص على اللغة ولا الاهتمامات (زمن الانتظار). */
+function findAnyPartner(client) {
+  for (const other of queue) {
+    if (other === client) continue;
+    if (!other.conn.open || other.status !== 'waiting') continue;
+    if (!usablePair(client, other)) continue;
+    if (!countryOk(client, other)) continue;
+    return other;
+  }
+  return null;
+}
+
+function pruneQueue() {
   for (let i = queue.length - 1; i >= 0; i--) {
     const c = queue[i];
     if (!c.conn.open || c.status !== 'waiting') queue.splice(i, 1);
   }
+}
 
-  const usable = (a, b) =>
-    a.sid && b.sid && a.sid !== b.sid
-    && !blockedPairs.has(pairKey(a.sid, b.sid))
-    && !recentSkip(a.sid, b.sid);
-
-  // أحسن توافق الأول (لغة + اهتمامات)، والباقي عشوائي زي الأول
-  let best = null;
-  let bestScore = 0;
-  for (let i = 0; i < queue.length; i++) {
-    for (let j = i + 1; j < queue.length; j++) {
-      const a = queue[i];
-      const b = queue[j];
-      if (!usable(a, b)) continue;
-      if (!countryOk(a, b)) continue;
-      const score = prefsScore(a, b);
-      if (score > bestScore) {
-        bestScore = score;
-        best = [i, j];
-      }
-    }
-  }
-
-  // مفيش توافق خالص: اللي مستني بقاله فترة بيتطابق عشوائي عادي
-  if (!best) {
-    const waited = queue.length && Date.now() - (queue[0].waitingSince || 0) > PREF_FALLBACK_MS;
-    if (!waited) return;
-    for (let i = 0; i < queue.length && !best; i++) {
-      for (let j = i + 1; j < queue.length; j++) {
-        if (usable(queue[i], queue[j]) && countryOk(queue[i], queue[j])) { best = [i, j]; break; }
-      }
-    }
-    if (!best) return;
-  }
-
-  const [i, j] = best;
-  const a = queue[i];
-  const b = queue[j];
-  queue.splice(j, 1);
-  queue.splice(i, 1);
+function pairUp(first, second) {
+  // اللي دخل الطابور الأول يفضل 'a' زي الأول، عشان ترتيب الطرفين ميتغيرش
+  const i1 = queue.indexOf(first);
+  const i2 = queue.indexOf(second);
+  const a = i2 === -1 || (i1 !== -1 && i1 < i2) ? first : second;
+  const b = a === first ? second : first;
+  const i = queue.indexOf(a);
+  if (i !== -1) queue.splice(i, 1);
+  const j = queue.indexOf(b);
+  if (j !== -1) queue.splice(j, 1);
   clearTimeout(a.waitTimer);
   clearTimeout(b.waitTimer);
   a.waitTimer = b.waitTimer = null;
   openRoom(a, b);
+}
 
-  if (queue.length > 1) tryMatch();
+/**
+ * بيدوّر على شريك: الأول للعميل الجديد (أو للي إحنا عايزين نشغله)، وبعدين
+ * للي مستني من الأول لو عدّى عليه 20 ثانية من غير توافق.
+ * كل محاولة لفة واحدة على الطابور، مش n×n.
+ */
+function tryMatch(preferred) {
+  pruneQueue();
+  if (queue.length < 2) return;
+
+  let seed = preferred && preferred.status === 'waiting' && queue.includes(preferred)
+    ? preferred
+    : queue[0];
+
+  // سقف للمطابقات في الحدث الواحد، عشان الشغل يفضل محدود
+  for (let round = 0; round < 8 && queue.length > 1; round += 1) {
+    let partner = findBestPartner(seed);
+
+    if (!partner) {
+      const head = queue[0];
+      const waited = head && Date.now() - (head.waitingSince || 0) > PREF_FALLBACK_MS;
+      if (!waited) return;
+      partner = findAnyPartner(seed);
+      if (!partner && head && head !== seed) {
+        seed = head;
+        partner = findAnyPartner(seed);
+      }
+    }
+
+    if (!partner) return;
+    pairUp(seed, partner);
+    seed = queue[0];
+  }
 }
 
 function openRoom(a, b, isFriend) {
@@ -643,14 +709,45 @@ function presenceOf(sid) {
   return { online: false, lastSeen: lastSeen.get(sid) || null, hidden: false };
 }
 
-function notifyWatchers(sid) {
-  if (!sid) return;
-  const status = presenceOf(sid);
-  for (const c of clients.values()) {
-    if (c.watch && c.watch.has(sid)) {
-      c.send({ t: 'friends_status', status: { [sid]: status } });
+/** بنعيد بناء قائمة المتابعين لعميل واحد بس (مش لكل المتصلين). */
+function setWatch(client, list) {
+  if (client.watch) {
+    for (const sid of client.watch) {
+      const set = watchers.get(sid);
+      if (!set) continue;
+      set.delete(client);
+      if (!set.size) watchers.delete(sid);
     }
   }
+  client.watch = new Set(list);
+  for (const sid of client.watch) {
+    let set = watchers.get(sid);
+    if (!set) {
+      set = new Set();
+      watchers.set(sid, set);
+    }
+    set.add(client);
+  }
+}
+
+/** بيبلّغ بس اللي بيتابعوا الـ sid ده، مش كل المتصلين. */
+function notifyWatchers(sid) {
+  if (!sid) return;
+  const set = watchers.get(sid);
+  if (!set || !set.size) return;
+  const status = presenceOf(sid);
+  for (const c of set) c.send({ t: 'friends_status', status: { [sid]: status } });
+}
+
+function dropWatcher(client) {
+  if (!client.watch) return;
+  for (const sid of client.watch) {
+    const set = watchers.get(sid);
+    if (!set) continue;
+    set.delete(client);
+    if (!set.size) watchers.delete(sid);
+  }
+  client.watch = new Set();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1039,7 +1136,9 @@ async function handleMessage(client, raw) {
 
       const side = room.a === client ? 'a' : 'b';
       const other = room.a === client ? room.b : room.a;
-      const entry = roomMessage(room, side, 'image', data);
+      // بنسجّل الرسالة بالـ id بس: الصورة نفسها بتوصل للطرفين وخلاص،
+      // ومفيش داعي تفضل قاعدة في ذاكرة الغرفة (كانت بتوصل 6 ميجا للغرفة).
+      const entry = roomMessage(room, side, 'image', null);
       client.send({ t: 'image', id: entry.id, data, mine: true });
       other.send({ t: 'image', id: entry.id, data, mine: false });
       break;
@@ -1099,7 +1198,7 @@ async function handleMessage(client, raw) {
 
     case 'friends_watch': {
       const list = Array.isArray(msg.sids) ? msg.sids : [];
-      client.watch = new Set(list.map(sanitizeSid).filter(Boolean).slice(0, 200));
+      setWatch(client, list.map(sanitizeSid).filter(Boolean).slice(0, 200));
       const status = {};
       for (const sid of client.watch) status[sid] = presenceOf(sid);
       client.send({ t: 'friends_status', status });
@@ -1248,6 +1347,7 @@ function onGone(client) {
     noteLastSeen(goneSid);
   }
   removeFromQueue(client);
+  dropWatcher(client);
   if (client.room) closeRoom(client.room, client, 'gone');
   client.status = 'idle';
   broadcastStats();
