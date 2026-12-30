@@ -100,6 +100,90 @@ function serveReports(req, res) {
     + '<h2>Auto-blocked right now</h2><ul>' + (blocked || '<li>none</li>') + '</ul>');
 }
 
+function ownerKey() {
+  return process.env.OWNER_TOKEN || process.env.REPORTS_TOKEN || '';
+}
+
+function reportsRows() {
+  return reports.slice().reverse().map((r) => (
+    '<tr><td>' + esc(new Date(r.at).toISOString().replace('T', ' ').slice(0, 19))
+    + '</td><td>' + esc(r.reason) + '</td><td>' + esc(r.from) + '</td><td>' + esc(r.about)
+    + '</td><td>' + esc(r.country) + '</td></tr>'
+  )).join('');
+}
+
+function pageShell(title, body) {
+  return '<!doctype html><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>' + esc(title) + '</title>'
+    + '<style>'
+    + ':root{color-scheme:dark}'
+    + 'body{margin:0;padding:16px;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#101114;color:#eceef2}'
+    + 'h1{font-size:18px;margin:4px 0 14px}h2{font-size:14px;color:#9aa1ad;margin:22px 0 8px;text-transform:uppercase;letter-spacing:.06em}'
+    + 'a{color:#FFB38A}'
+    + '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}'
+    + '.card{background:#1a1c22;border:1px solid #2a2d35;border-radius:14px;padding:12px 14px}'
+    + '.card b{display:block;font-size:26px;line-height:1.15;font-weight:700}'
+    + '.card span{color:#9aa1ad;font-size:12px}'
+    + '.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}'
+    + 'table{border-collapse:collapse;width:100%;min-width:560px}td,th{border-bottom:1px solid #2a2d35;padding:7px 8px;text-align:left;font-size:13px}'
+    + 'th{color:#9aa1ad;font-weight:600}'
+    + '.note{color:#9aa1ad;font-size:12px;margin-top:6px}'
+    + '</style>'
+    + body;
+}
+
+/**
+ * لوحة المالك: أرقام مجمّعة بس — متصلين دلوقتي، شاتات النهارده، البلاغات.
+ * نفس توكن /reports (أو OWNER_TOKEN لو متظبط). مفيش أي بيانات عن شخص بعينه.
+ */
+function serveOwner(req, res) {
+  const token = ownerKey();
+  let key = '';
+  try {
+    key = new URL(req.url, 'http://localhost').searchParams.get('key') || '';
+  } catch { /* ignore */ }
+
+  if (!token) {
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Set REPORTS_TOKEN (or OWNER_TOKEN) in this service\'s environment, then open /owner?key=<that value>.');
+    return;
+  }
+  if (key !== token) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return;
+  }
+
+  let waiting = 0;
+  for (const c of clients.values()) if (c.status === 'waiting') waiting += 1;
+  const online = clients.size;
+  const blocked = autoBlocked.size;
+  const cards = [
+    [online, 'online right now'],
+    [waiting, 'waiting to be matched'],
+    [ownerCounters.chatsToday, 'chats started today (UTC)'],
+    [ownerCounters.chatsTotal, 'chats since this restart'],
+    [ownerCounters.reportsTotal, 'reports since this restart'],
+    [reports.length, 'reports kept in memory'],
+    [blocked, 'auto-blocked right now'],
+  ].map(([n, label]) => '<div class="card"><b>' + esc(n) + '</b><span>' + esc(label) + '</span></div>').join('');
+
+  const body = '<h1>Owner dashboard</h1>'
+    + '<div class="grid">' + cards + '</div>'
+    + '<p class="note">Everything here is in memory: a restart resets the counters. '
+    + 'The page refreshes itself every 20 seconds.</p>'
+    + '<h2>Recent reports</h2>'
+    + '<div class="wrap"><table><tr><th>when (UTC)</th><th>reason</th><th>from</th><th>about</th><th>country</th></tr>'
+    + reportsRows() + '</table></div>'
+    + '<p class="note">Report ids are the same short ids the report page already shows. '
+    + '<a href="/reports?key=' + encodeURIComponent(key) + '">Full report page</a></p>'
+    + '<meta http-equiv="refresh" content="20">';
+
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(pageShell('Owner dashboard', body));
+}
+
 function serveStatic(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -112,6 +196,10 @@ function serveStatic(req, res) {
     pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     if (pathname === '/reports') {
       serveReports(req, res);
+      return;
+    }
+    if (pathname === '/owner') {
+      serveOwner(req, res);
       return;
     }
   } catch {
@@ -471,6 +559,24 @@ const watchers = new Map();     // sid -> Set<Client> اللي بيتابعوا 
 const pausedRooms = new Map();  // sid -> { room, side, timer } — غرفة مستنية صاحبها يرجع
 const resumeWait = new Map();   // token -> { client, timer } — لمّ الاتنين بعد restart
 const reports = [];             // آخر البلاغات (في الذاكرة بس)
+
+/* عدّادات لوحة المالك — أرقام مجمّعة بس، مفيش أي حاجة عن شخص بعينه */
+const ownerCounters = {
+  day: new Date().toISOString().slice(0, 10),
+  chatsToday: 0,
+  chatsTotal: 0,
+  reportsTotal: 0,
+};
+
+function countChat() {
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== ownerCounters.day) {
+    ownerCounters.day = day;
+    ownerCounters.chatsToday = 0;
+  }
+  ownerCounters.chatsToday += 1;
+  ownerCounters.chatsTotal += 1;
+}
 const reportsAgainst = new Map(); // sid -> Map<reporterSid, وقت>
 const autoBlocked = new Map();  // sid -> لحد امتى محجوب
 
@@ -750,6 +856,7 @@ function tryMatch(preferred) {
 }
 
 function openRoom(a, b, isFriend, opts = {}) {
+  countChat();
   const room = {
     id: nextRoomId++,
     token: opts.token || crypto.randomUUID(),
@@ -908,6 +1015,7 @@ function noteReport(reporter, target, reason) {
     country: target ? (target.country || null) : null,
   };
   reports.push(entry);
+  ownerCounters.reportsTotal += 1;
   if (reports.length > REPORT_LOG_MAX) reports.shift();
   console.log('[report]', JSON.stringify(entry));
 
