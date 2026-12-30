@@ -1,6 +1,6 @@
 /* Stranger — offline shell.
    الشبكة الأول دايمًا، والكاش بس لما النت يقطع. عشان كده مفيش نسخة قديمة بعد أي نشر. */
-const CACHE = 'stranger-shell-v3';
+const CACHE = 'stranger-shell-v4';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/i18n.js',
   '/manifest.webmanifest', '/favicon.ico',
