@@ -496,6 +496,13 @@
     'Watch…': 'بص…',
     'Missed the first one': 'غلطت من أول واحدة',
     'Dots and boxes board': 'بوردة نقط وخطوط',
+    'The server restarted. You are back with the same person — the old messages are gone.':
+      'الموقع اتعمله restart. رجعت لنفس الشخص — الرسايل القديمة ضاعت.',
+    'Back in the same chat.': 'رجعت لنفس الشات.',
+    'They are back.': 'هو رجع.',
+    'Getting you back to the same person…': 'بنجهزك ترجع لنفس الشخص…',
+    'That chat ended when the server restarted. Press Start to meet someone new.':
+      'الشات ده خلص لما الموقع اتعمله restart. دوس ابدأ تقابل حد جديد.',
   });
 
   /* Strings with numbers or names inside: matched by shape, not exactly. */
@@ -545,6 +552,7 @@
     [/^You got (\d+) in a row$/, (m, n) => `عملت ${n} ورا بعض`],
     [/^1 country · 1 day in a row$/, () => 'بلد واحد · يوم واحد ورا بعض'],
     [/^Invite sent — waiting for them to accept the (.+)\.$/, (m, g) => `الدعوة اتبعتت — مستنيينه يقبل ${g}.`],
+    [/^They lost connection — giving them (\d+) seconds to come back\.$/, (m, n) => `اتصاله قطع — بنستناه ${n} ثانية يرجع.`],
   ];
 
   const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];

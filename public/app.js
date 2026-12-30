@@ -196,6 +196,7 @@ const GAME_TITLES = {
 const RPS_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
 
 let socket = null;
+let roomToken = null;          // توكن آخر شات، عشان نقدر نرجع لنفس الشخص بعد restart
 let phase = 'landing';        // landing | search | chat
 let tab = 'chat';
 let retry = 0;
@@ -416,6 +417,7 @@ function newSid() {
 
 function saveSid(sid) {
   try { localStorage.setItem('sc.sid', sid); } catch { /* ignore */ }
+  try { roomToken = sessionStorage.getItem('sc.room') || null; } catch { /* private mode */ }
 }
 
 /* --------------------------------------------------------------- history */
@@ -657,6 +659,8 @@ function handle(msg) {
         iceCatalog = msg.ice;
         renderIceCats();
       }
+      // لو كنا في شات وقطعنا، بنحاول نرجع لنفس الشخص
+      if (roomToken && phase === 'chat') send({ t: 'resume', token: roomToken });
       break;
 
     case 'stats':
@@ -671,7 +675,11 @@ function handle(msg) {
       finishSession();
       const peer = msg.peer || {};
       showChat(peer.country, msg.friend === true, peer.sid, peer.hidden === true);
+      setRoomToken(msg.token || null);
       chime('match');
+      if (msg.resumed === true) {
+        sys('The server restarted. You are back with the same person — the old messages are gone.');
+      }
       if (Array.isArray(msg.shared) && msg.shared.length) {
         const labels = msg.shared.map((id) => (INTERESTS.find((i) => i.id === id) || {}).label || id);
         sys(`You both like ${labels.join(' and ')}.`);
@@ -737,6 +745,29 @@ function handle(msg) {
 
     case 'peer_country':
       setPeer(msg.country, msg.hidden === true);
+      break;
+
+    case 'resumed':
+      setRoomToken(msg.token || roomToken);
+      if (phase !== 'chat') showChat(null, false, null, false);
+      sys('Back in the same chat.');
+      break;
+
+    case 'peer_away':
+      sys(`They lost connection — giving them ${msg.seconds || 30} seconds to come back.`);
+      break;
+
+    case 'peer_back':
+      sys('They are back.');
+      break;
+
+    case 'resume_waiting':
+      sys('Getting you back to the same person…');
+      break;
+
+    case 'resume_failed':
+      setRoomToken(null);
+      showEnded('That chat ended when the server restarted. Press Start to meet someone new.');
       break;
 
     case 'peer_left':
@@ -930,6 +961,14 @@ function addMessage({ id, kind, value, mine, into }) {
     scrollDown();
   }
   return row;
+}
+
+function setRoomToken(token) {
+  roomToken = token || null;
+  try {
+    if (token) sessionStorage.setItem('sc.room', token);
+    else sessionStorage.removeItem('sc.room');
+  } catch { /* private mode */ }
 }
 
 function sys(text, into) {

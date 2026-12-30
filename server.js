@@ -30,6 +30,8 @@ const MAX_WAIT_MS = 10 * 60 * 1000;
 const REACTIONS = ['❤️', '😂', '🔥', '👍', '😢', '😮'];
 const REACTION_SET = new Set(REACTIONS);
 const MAX_ROOM_MSGS = 200;
+const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) || 30 * 1000;   // لو الاتصال قطع، بنستنى الطرف ده يرجع
+const RESUME_WAIT_MS = 60 * 1000;       // وبعد restart، بنلم الاتنين بنفس التوكن
 const MAX_IMAGE_BYTES = 700 * 1024;        // صورة واحدة: ٧٠٠ كيلو
 const MAX_ROOM_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGES_PER_ROOM = 10;
@@ -417,6 +419,8 @@ const skipCooldown = new Map(); // "sidA|sidB" -> وقت الـ Skip
 const reportCount = new Map();  // sid -> عدد البلاغات
 const lastSeen = new Map();     // sid -> آخر مرة كان متصل (للأصدقاء بس)
 const watchers = new Map();     // sid -> Set<Client> اللي بيتابعوا ظهوره
+const pausedRooms = new Map();  // sid -> { room, side, timer } — غرفة مستنية صاحبها يرجع
+const resumeWait = new Map();   // token -> { client, timer } — لمّ الاتنين بعد restart
 const LAST_SEEN_MAX = 20000;
 
 let nextClientId = 1;
@@ -685,9 +689,10 @@ function tryMatch(preferred) {
   }
 }
 
-function openRoom(a, b, isFriend) {
+function openRoom(a, b, isFriend, opts = {}) {
   const room = {
     id: nextRoomId++,
+    token: opts.token || crypto.randomUUID(),
     a,
     b,
     openedAt: Date.now(),
@@ -710,8 +715,9 @@ function openRoom(a, b, isFriend) {
     ...(withSid && other.sid ? { sid: other.sid } : {}),
   });
   const shared = sharedInterests(a, b);
-  a.send({ t: 'matched', room: room.id, you: 'a', friend: room.friend, peer: peerFor(b, room.friend), shared });
-  b.send({ t: 'matched', room: room.id, you: 'b', friend: room.friend, peer: peerFor(a, room.friend), shared });
+  const resumed = opts.resumed === true;
+  a.send({ t: 'matched', room: room.id, token: room.token, you: 'a', friend: room.friend, peer: peerFor(b, room.friend), shared, resumed });
+  b.send({ t: 'matched', room: room.id, token: room.token, you: 'b', friend: room.friend, peer: peerFor(a, room.friend), shared, resumed });
 }
 
 
@@ -830,12 +836,18 @@ function pairFriends(a, b) {
 
 function closeRoom(room, leaver, reason) {
   const other = room.a === leaver ? room.b : room.a;
-  room.a.room = null;
-  room.b.room = null;
+  // ممكن يكون طرف من الاتنين مش موجود (اتصال قطع ومستني مهلة)، فبنمشي بأمان
+  for (const side of [room.a, room.b]) {
+    if (side) side.room = null;
+  }
+  room.a = null;
+  room.b = null;
   room.game = null;
-  if (leaver.status === 'chatting') leaver.status = 'idle';
-  if (other.status === 'chatting') other.status = 'idle';
-  other.send({ t: 'peer_left', reason });
+  if (leaver && leaver.status === 'chatting') leaver.status = 'idle';
+  if (other) {
+    if (other.status === 'chatting') other.status = 'idle';
+    other.send({ t: 'peer_left', reason });
+  }
   return other;
 }
 
@@ -1037,9 +1049,37 @@ async function handleMessage(client, raw) {
       client.send({ t: 'hello', sid, country: client.country || null, stickers: stickerCatalog(), ice: icebreakers.catalog() });
       client.send({ t: 'stats', online: clients.size, waiting: countWaiting() });
 
+      // رجع بنفس الـ sid وله غرفة مستنية؟ يفضل مع نفس الشخص.
+      if (reattachRoom(client)) break;
+
       // مطابقة أوتوماتيك: مفيش زرار Start.
       // auto:false يعني العميل عايز يفضل في اللاندنج لحد ما يدوس Start.
       if (msg.auto !== false) enqueue(client);
+      break;
+    }
+
+    case 'resume': {
+      // بعد restart السيرفر بيفقد الغرف، فالاتنين بيبعتوا نفس التوكن وبنلمهم تاني.
+      const token = typeof msg.token === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(msg.token) ? msg.token : null;
+      if (!token || client.room || client.status === 'waiting') break;
+      const waiting = resumeWait.get(token);
+      if (waiting && waiting.client !== client && waiting.client.conn.open) {
+        clearTimeout(waiting.timer);
+        resumeWait.delete(token);
+        openRoom(waiting.client, client, false, { resumed: true, token });
+        break;
+      }
+      if (waiting && waiting.client === client) break;
+      const timer = setTimeout(() => {
+        const entry = resumeWait.get(token);
+        if (entry && entry.client === client) {
+          resumeWait.delete(token);
+          client.send({ t: 'resume_failed' });
+        }
+      }, RESUME_WAIT_MS);
+      if (timer.unref) timer.unref();
+      resumeWait.set(token, { client, timer });
+      client.send({ t: 'resume_waiting' });
       break;
     }
 
@@ -1371,10 +1411,69 @@ function onGone(client) {
   }
   removeFromQueue(client);
   dropWatcher(client);
-  if (client.room) closeRoom(client.room, client, 'gone');
+  if (client.room) pauseRoom(client);
   client.status = 'idle';
   broadcastStats();
   if (goneSid) notifyWatchers(goneSid);
+}
+
+/**
+ * الاتصال قطع والطرف التاني لسه موجود: بنسيب الغرفة مفتوحة شوية بدل ما نقفلها
+ * على طول، عشان اللي رجع بنفس الـ sid يلاقي اللي كان بيتكلم معاه.
+ */
+function pauseRoom(client) {
+  const room = client.room;
+  const side = room.a === client ? 'a' : 'b';
+  const other = side === 'a' ? room.b : room.a;
+  const sid = client.sid;
+  client.room = null;
+
+  if (!sid || !other || !other.conn.open) {
+    client.status = 'idle';
+    closeRoom(room, client, 'gone');
+    return;
+  }
+
+  room[side] = null;
+  const entry = { room, side, sid, timer: null };
+  entry.timer = setTimeout(() => {
+    pausedRooms.delete(sid);
+    const left = room.a || room.b;
+    room.a = null;
+    room.b = null;
+    room.game = null;
+    if (left) {
+      left.room = null;
+      if (left.status === 'chatting') left.status = 'idle';
+      left.send({ t: 'peer_left', reason: 'gone' });
+    }
+    broadcastStats();
+  }, RECONNECT_GRACE_MS);
+  if (entry.timer.unref) entry.timer.unref();
+  pausedRooms.set(sid, entry);
+  other.send({ t: 'peer_away', seconds: Math.round(RECONNECT_GRACE_MS / 1000) });
+}
+
+/** بيرجّع العميل اللي رجع لغرفته لو لسه في وقت السماح. */
+function reattachRoom(client) {
+  const paused = pausedRooms.get(client.sid);
+  if (!paused) return false;
+  const room = paused.room;
+  const other = room.a || room.b;
+  if (!other || !other.conn.open) {
+    clearTimeout(paused.timer);
+    pausedRooms.delete(client.sid);
+    return false;
+  }
+  clearTimeout(paused.timer);
+  pausedRooms.delete(client.sid);
+  room[paused.side] = client;
+  client.room = room;
+  client.status = 'chatting';
+  client.send({ t: 'resumed', room: room.id, token: room.token, role: paused.side });
+  other.send({ t: 'peer_back' });
+  sendGame(room);
+  return true;
 }
 
 /* ------------------------------------------------------------------ */

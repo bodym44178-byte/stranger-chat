@@ -169,8 +169,9 @@ async function runCore() {
   ok('شخص تالت لسه يقدر يتطابق مع اللي عمل بلاغ');
 
   D.ws.close();
-  assert.equal((await waitFor(B, is('peer_left'), 'gone')).reason, 'gone');
-  ok('لو الطرف التاني قفل، بيوصل إشعار');
+  // الاتصال اللي بيقطع بقى بيدي مهلة، مش إغلاق على طول
+  assert.ok((await waitFor(B, is('peer_away'), 'away')).seconds >= 1);
+  ok('لو الطرف التاني قطع، التاني بياخد مهلة بدل ما الشات يقفل');
 
   for (const c of [A, B, C]) c.ws.close();
   await sleep(250);
@@ -392,6 +393,78 @@ async function runCapacity() {
   Z.ws.close();
   await sleep(200);
   fast.kill();
+}
+
+/* ------------------------------------- الرجوع لنفس الشات بعد القطع */
+
+async function runReconnect() {
+  // سيرفر خاص بالاختبار ده عشان مفيش حد مستني من اختبارات تانية
+  const port = DEMO_PORT + 5;
+  const url = `ws://127.0.0.1:${port}`;
+  const srv = startServer(port, { RECONNECT_GRACE_MS: '1200' });
+  await sleep(900);
+
+  const A = await connect('RC1', url);
+  const B = await connect('RC2', url);
+  send(A, { t: 'hello', sid: 'reconnect111aaaa', auto: false });
+  send(B, { t: 'hello', sid: 'reconnect222bbbb', auto: false });
+  await waitFor(A, is('hello'), 'hello rc');
+  await waitFor(B, is('hello'), 'hello rc');
+  send(A, { t: 'start' });
+  send(B, { t: 'start' });
+  await waitFor(A, is('matched'), 'matched rc');
+  const matchedB = await waitFor(B, is('matched'), 'matched rc');
+  assert.ok(matchedB.token, 'الغرفة ليها توكن');
+
+  // A بيقطع: B بياخد مهلة، مش إغلاق
+  A.ws.close();
+  const away = await waitFor(B, is('peer_away'), 'away');
+  assert.ok(away.seconds >= 1);
+  ok('قطع الاتصال بيدي مهلة للطرف التاني');
+
+  // A بيرجع بنفس الـ sid: بيرجع لنفس الغرفة
+  const A2 = await connect('RC1b', url);
+  send(A2, { t: 'hello', sid: 'reconnect111aaaa', auto: false });
+  await waitFor(A2, is('hello'), 'hello back');
+  const resumed = await waitFor(A2, is('resumed'), 'resumed');
+  assert.equal(resumed.token, matchedB.token);
+  await waitFor(B, is('peer_back'), 'peer back');
+  ok('اللي رجع بنفس الـ sid بيرجع لنفس الشات');
+
+  send(A2, { t: 'msg', text: 'back again' });
+  const got = await waitFor(B, is('msg'), 'msg after resume');
+  assert.equal(got.text, 'back again');
+  ok('وبيقدر يكمّل كلام في نفس الشات');
+
+  // المهلة بتخلص: الطرف التاني بياخد إشعار خروج
+  A2.ws.close();
+  await waitFor(B, is('peer_away'), 'away again');
+  const left = await waitFor(B, is('peer_left'), 'left after grace', 5000);
+  assert.equal(left.reason, 'gone');
+  ok('لو مرجعش في المهلة، الشات بيقفل زي الأول');
+  B.ws.close();
+  await sleep(200);
+
+  // استئناف بعد restart: الاتنين بيبعتوا نفس التوكن، فبيتلّموا في غرفة جديدة
+  const C = await connect('RC3', url);
+  const D = await connect('RC4', url);
+  send(C, { t: 'hello', sid: 'reconnect333cccc', auto: false });
+  send(D, { t: 'hello', sid: 'reconnect444dddd', auto: false });
+  await waitFor(C, is('hello'), 'hello resume');
+  await waitFor(D, is('hello'), 'hello resume');
+  send(C, { t: 'resume', token: 'resumetoken12345678' });
+  await waitFor(C, is('resume_waiting'), 'resume waiting');
+  send(D, { t: 'resume', token: 'resumetoken12345678' });
+  const m1 = await waitFor(C, is('matched'), 'resume matched');
+  const m2 = await waitFor(D, is('matched'), 'resume matched');
+  assert.equal(m1.resumed, true);
+  assert.equal(m2.resumed, true);
+  assert.equal(m1.token, 'resumetoken12345678');
+  ok('بعد restart: نفس التوكن بيرجّع الاتنين لنفس الغرفة');
+  C.ws.close();
+  D.ws.close();
+  await sleep(200);
+  srv.kill();
 }
 
 async function runGames(E, F) {
@@ -1314,6 +1387,7 @@ async function main() {
   await runGames(E, F);
   await runScoreGames(E, F);
   await runCapacity();
+  await runReconnect();
   E.ws.close();
   F.ws.close();
   lone.ws.close();
