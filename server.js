@@ -24,7 +24,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_TEXT = 500;        // أقصى طول للرسالة
-const MAX_FRAME = 1400 * 1024; // أقصى حجم لأي frame (صورة ٧٠٠ كيلو بتبقى ~٩٣٠ كيلو base64)
+const MAX_FRAME = 1400 * 1024;
+const MAX_UNSENT_BYTES = 4 * 1024 * 1024; // عميل مش بيسحب: بنقفله بعد 4 ميجا معلقة // أقصى حجم لأي frame (صورة ٧٠٠ كيلو بتبقى ~٩٣٠ كيلو base64)
 const MAX_WAIT_MS = 10 * 60 * 1000;
 const REACTIONS = ['❤️', '😂', '🔥', '👍', '😢', '😮'];
 const REACTION_SET = new Set(REACTIONS);
@@ -217,6 +218,9 @@ class WSConnection {
     this.socket = socket;
     this.buffer = Buffer.alloc(0);
     this.fragments = [];
+    this.parts = [];        // أجزاء الـ frame الكبير قبل ما يكتمل
+    this.partsLen = 0;
+    this.need = 0;          // طول الـ frame اللي مستنيينه بالبايت
     this.open = true;
     this.alive = true;
     this.onMessage = onMessage;
@@ -230,7 +234,19 @@ class WSConnection {
   }
 
   _onData(chunk) {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
+    if (this.need) {
+      // بنلم الأجزاء في مصفوفة ونعمل concat مرة واحدة بس لما الـ frame يكمل،
+      // بدل ما ننسخ اللي اتجمع مع كل جزء جديد (صورة ٩٠٠ كيلو كانت بتتنسخ ~7 ميجا).
+      this.parts.push(chunk);
+      this.partsLen += chunk.length;
+      if (this.partsLen < this.need) return;
+      this.buffer = Buffer.concat(this.parts, this.partsLen);
+      this.parts = [];
+      this.partsLen = 0;
+      this.need = 0;
+    } else {
+      this.buffer = this.buffer.length ? Buffer.concat([this.buffer, chunk]) : chunk;
+    }
 
     for (;;) {
       const buf = this.buffer;
@@ -259,13 +275,19 @@ class WSConnection {
         if (buf.length < offset + 4) return;
         offset += 4;
       }
-      if (buf.length < offset + len) return;
+      const need = offset + len;
+      if (buf.length < need) {
+        this.need = need;
+        this.parts = [buf];
+        this.partsLen = buf.length;
+        return;
+      }
 
       const mask = masked ? buf.subarray(offset - 4, offset) : null;
-      const payload = Buffer.from(buf.subarray(offset, offset + len));
+      const payload = Buffer.from(buf.subarray(offset, need));
       if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
 
-      this.buffer = buf.subarray(offset + len);
+      this.buffer = buf.subarray(need);
       this._frame(fin, opcode, payload);
       if (!this.open) return;
     }
@@ -305,7 +327,10 @@ class WSConnection {
     }
     header[0] = 0x80 | opcode;
     try {
-      this.socket.write(Buffer.concat([header, payload]));
+      this.socket.write(header);
+      const drained = this.socket.write(payload);
+      // عميل بطيء: لو مبعتش اللي عليه واتأخر كتير، بنقفله بدل ما يلم في ذاكرتنا
+      if (!drained && this.socket.writableLength > MAX_UNSENT_BYTES) this.destroy();
     } catch {
       this.destroy();
     }
@@ -430,10 +455,8 @@ function sanitizeSid(value) {
 }
 
 function sidInUse(sid) {
-  for (const c of clients.values()) {
-    if (c.sid === sid) return true;
-  }
-  return false;
+  const c = bySid.get(sid);
+  return Boolean(c && c.conn.open);
 }
 
 /*
@@ -1403,4 +1426,14 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, lookupCountry, isPrivateIp, clientIp, countryCache };
+/* للاختبارات بس: كام حرف رسايل محتجزة في ذاكرة الغرف دلوقتي (قراءة فقط). */
+function roomPayloadBytes() {
+  let n = 0;
+  for (const c of clients.values()) {
+    if (!c.room) continue;
+    for (const m of c.room.msgs) if (typeof m.value === 'string') n += m.value.length;
+  }
+  return n;
+}
+
+module.exports = { server, lookupCountry, isPrivateIp, clientIp, countryCache, roomPayloadBytes };

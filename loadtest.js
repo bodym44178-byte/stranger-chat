@@ -11,7 +11,8 @@
  * a comparison tool (before/after a change), not a claim about production.
  */
 
-const { server } = require('./server.js');
+const serverModule = require('./server.js');
+const { server } = serverModule;
 
 const MATCH_CLIENTS = Number(process.argv[2] || 200);
 const QUEUE_CLIENTS = Number(process.argv[3] || 600);
@@ -51,7 +52,8 @@ let sidSeq = 0;
 function client(port, prefs) {
   const sid = 'load' + String(++sidSeq).padStart(10, '0');
   const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
-  const state = { ws, sid, matchedAt: null, waitingAt: null, startAt: null, got: null };
+  const state = { ws, sid, matchedAt: null, waitingAt: null, startAt: null, got: null, counts: {} };
+  state.inboxCount = (type) => state.counts[type] || 0;
   state.ready = new Promise((resolve, reject) => {
     ws.addEventListener('open', () => {
       ws.send(JSON.stringify({ t: 'hello', sid, auto: false, prefs, shareCountry: true }));
@@ -63,6 +65,8 @@ function client(port, prefs) {
       else if (m.t === 'matched' && !state.matchedAt) state.matchedAt = performance.now();
       else if (m.t === 'waiting' && !state.waitingAt) state.waitingAt = performance.now();
       state.got = m.t;
+      state.counts = state.counts || {};
+      state.counts[m.t] = (state.counts[m.t] || 0) + 1;
     });
     ws.addEventListener('error', reject);
   });
@@ -138,7 +142,7 @@ async function phaseQueue(port) {
 }
 
 async function phaseImages(port) {
-  // غرفة واحدة + ٣ صور كبيرة، ونشوف الذاكرة المحتجزة
+  // غرفة واحدة + ٣ صور كبيرة، وبنسأل السيرفر نفسه: كام حرف محتجز في ذاكرة الغرف
   const a = client(port, { lang: 'any', interests: [] });
   const b = client(port, { lang: 'any', interests: [] });
   await Promise.all([a.ready, b.ready]);
@@ -147,20 +151,19 @@ async function phaseImages(port) {
   b.ws.send(JSON.stringify({ t: 'start' }));
   const t = Date.now();
   while (Date.now() - t < 5000 && (!a.matchedAt || !b.matchedAt)) await sleep(20);
-  if (global.gc) global.gc();
-  await sleep(200);
-  const before = process.memoryUsage().heapUsed;
-  const payload = 'data:image/jpeg;base64,' + 'A'.repeat(600 * 1024);
+  // هيدر JPEG حقيقي (السيرفر بيتأكد من أول بايتات) وبعده حشو
+  const payload = 'data:image/jpeg;base64,/9j/4AAQ' + 'A'.repeat(600 * 1024);
   for (let i = 0; i < 3; i += 1) {
     a.ws.send(JSON.stringify({ t: 'image', data: payload }));
     await sleep(4200); // IMAGE_GAP_MS
   }
   await sleep(400);
-  const after = process.memoryUsage().heapUsed;
+  const bytes = typeof serverModule.roomPayloadBytes === 'function' ? serverModule.roomPayloadBytes() : null;
+  const delivered = b.inboxCount ? b.inboxCount('image') : null;
   a.ws.close();
   b.ws.close();
   await sleep(150);
-  return { imagesSent: 3, heapDeltaMb: +((after - before) / 1048576).toFixed(2) };
+  return { imagesSent: 3, deliveredToPeer: delivered, messageCharsHeldInRooms: bytes };
 }
 
 /* --------------------------------------------------------------- run */
