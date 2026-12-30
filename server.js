@@ -120,7 +120,7 @@ function pageShell(title, body) {
     + ':root{color-scheme:dark}'
     + 'body{margin:0;padding:16px;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#101114;color:#eceef2}'
     + 'h1{font-size:18px;margin:4px 0 14px}h2{font-size:14px;color:#9aa1ad;margin:22px 0 8px;text-transform:uppercase;letter-spacing:.06em}'
-    + 'a{color:#FFB38A}'
+    + 'a{color:#A78BFA}'
     + '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}'
     + '.card{background:#1a1c22;border:1px solid #2a2d35;border-radius:14px;padding:12px 14px}'
     + '.card b{display:block;font-size:26px;line-height:1.15;font-weight:700}'
