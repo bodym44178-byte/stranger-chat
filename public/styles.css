@@ -973,14 +973,6 @@ input, textarea { font-family: inherit; }
 
 .game-card {
   --tone: 255, 255, 255;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02)),
-    var(--glass-bg-soft);
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
-  backdrop-filter: blur(10px) saturate(140%);
-  box-shadow: inset 0 1px 0 var(--glass-edge), 0 8px 20px rgba(0, 0, 0, 0.22);
-  transition: transform var(--dur-1) var(--spring), box-shadow var(--dur-1) var(--spring), border-color var(--dur-1) var(--spring);
-  will-change: transform;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -989,11 +981,22 @@ input, textarea { font-family: inherit; }
   min-height: 88px;
   border: 1px solid rgba(var(--tone), 0.26);
   border-radius: var(--r-md);
-  background: linear-gradient(160deg, rgba(var(--tone), 0.22), rgba(var(--tone), 0.055));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02) 60%),
+    linear-gradient(160deg, rgba(var(--tone), 0.22), rgba(var(--tone), 0.055)),
+    var(--glass-bg-soft);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: inset 0 1px 0 var(--glass-edge), 0 8px 20px rgba(0, 0, 0, 0.22);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
-  transition: transform 0.16s var(--ease), border-color 0.18s var(--ease), background 0.18s var(--ease);
+  transition:
+    transform var(--dur-1) var(--spring),
+    border-color var(--dur-1) var(--spring-soft),
+    background var(--dur-2) var(--spring-soft),
+    box-shadow var(--dur-1) var(--spring-soft);
+  will-change: transform;
 }
 
 .game-card:hover {
@@ -2847,7 +2850,7 @@ button.talk-line:hover { border-color: rgba(255, 121, 92, 0.5); background: rgba
       var(--glass-bg-strong);
   }
 
-  .game-sheet.open { display: flex; animation: panel-in 0.2s var(--ease); }
+  .game-sheet.open { display: flex; animation: panel-in var(--dur-3) var(--spring); }
 
   .game-sheet-body { padding: 2px 11px 12px; }
 
