@@ -751,8 +751,8 @@ html[data-theme='light'] .logo-on-light { display: block; }
 }
 
 .meet-art {
-  width: 208px;
-  height: 104px;
+  width: 232px;
+  height: 116px;
   color: var(--accent-2);
   overflow: visible;
 }
@@ -775,14 +775,17 @@ html[data-theme='light'] .logo-on-light { display: block; }
 
 .hand-join { fill: var(--accent); }
 
-.meet-word { display: block; height: 22px; }
+.meet-word { display: block; height: 22px; margin: 2px 0 8px; }
 .meet-word img { display: block; height: 22px; width: auto; }
+.meet-word .logo-on-light { display: none; }
+html[data-theme='light'] .meet-word .logo-on-dark { display: none; }
+html[data-theme='light'] .meet-word .logo-on-light { display: block; }
 
 /* التوقيت كله ~٤.٨ ثانية وبيلف */
 .fig-a { animation: meet-left 4.8s var(--spring-soft) infinite; }
 .fig-b { animation: meet-right 4.8s var(--spring-soft) infinite; }
-.fig-a .arm-in { animation: meet-arm-a 4.8s var(--spring-soft) infinite; }
-.fig-b .arm-in { animation: meet-arm-b 4.8s var(--spring-soft) infinite; }
+.fig-a .arm-out { animation: meet-wave-a 4.8s var(--spring-soft) infinite; }
+.fig-b .arm-out { animation: meet-wave-b 4.8s var(--spring-soft) infinite; }
 .fig-c { animation: meet-join 4.8s var(--spring-soft) infinite; }
 .fig-d { animation: meet-join 4.8s var(--spring-soft) infinite 0.08s; }
 .hand-join { animation: meet-dot 4.8s var(--spring-soft) infinite; }
@@ -802,16 +805,21 @@ html[data-theme='light'] .logo-on-light { display: block; }
   100% { opacity: 0; transform: translateX(8px); }
 }
 
-@keyframes meet-arm-a {
-  0%, 12% { transform: rotate(0deg); }
-  26%, 80% { transform: rotate(-19deg); }
-  92%, 100% { transform: rotate(0deg); }
+/* الستيك مان بيسلّم: إيده البرّانية بتلوّح */
+@keyframes meet-wave-a {
+  0%, 10% { transform: rotate(0deg); }
+  16% { transform: rotate(24deg); }
+  22% { transform: rotate(6deg); }
+  28% { transform: rotate(24deg); }
+  34%, 100% { transform: rotate(0deg); }
 }
 
-@keyframes meet-arm-b {
-  0%, 12% { transform: rotate(0deg); }
-  26%, 80% { transform: rotate(19deg); }
-  92%, 100% { transform: rotate(0deg); }
+@keyframes meet-wave-b {
+  0%, 10% { transform: rotate(0deg); }
+  16% { transform: rotate(-24deg); }
+  22% { transform: rotate(-6deg); }
+  28% { transform: rotate(-24deg); }
+  34%, 100% { transform: rotate(0deg); }
 }
 
 @keyframes meet-join {
