@@ -130,6 +130,27 @@ for i in range(8):
   96%, 100% {{ d: path("{end}"); opacity: 1; }}
 }}""")
 
+# عارضة الـ t كخط سادس لجسم رقم ١ (بتتحرك مع جسمه)
+_tx0 = X0 + (X1-X0)*FR[1]; _tx1 = X0 + (X1-X0)*FR[2]
+_ys, _xs = np.nonzero(sk)
+_m = (_xs >= _tx0) & (_xs <= _tx1)
+_rows = {}
+for _y, _x in zip(_ys[_m], _xs[_m]):
+    _rows.setdefault(int(_y), []).append(int(_x))
+_by = max(_rows, key=lambda k: len(_rows[k]))
+_cx = _rows[_by]
+_cbx0 = 244 + min(_cx)*SCX; _cbx1 = 244 + max(_cx)*SCX; _cby = 8 + _by*SCY
+_f = FIG[1]
+_cx_art = (_f['strokes'][0][0][0])
+_cb_start = line_d(U(_cx_art-7, 74), U(_cx_art+7, 74))
+_cb_end = 'M ' + ' L '.join(f'{round(_cbx0 + (_cbx1-_cbx0)*i/(PTS-1),2)} {round(_cby,2)}' for i in range(PTS))
+paths.append(f'<path class="arc arc-40" d="{_cb_start}" />')
+css.append(f""".arc-40 {{ animation: arc-40 8s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8s cubic-bezier(.42,0,.3,1) infinite; }}
+@keyframes arc-40 {{
+  0%, 33.0% {{ d: path("{_cb_start}"); opacity: 1; }}
+  41.0% {{ d: path("{_cb_end}"); opacity: 1; }}
+  96%, 100% {{ d: path("{_cb_end}"); opacity: 1; }}
+}}""")
 qpaths = []
 for k, sl in enumerate(qmark):
     end = arc_d(user(sl))
