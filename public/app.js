@@ -3287,10 +3287,20 @@ function applyTheme() {
   if (meta) meta.setAttribute('content', settings.dark ? '#101114' : '#F5F3EF');
 }
 
+function warmMeetWord() {
+  // عشان كلمة stranger? تكون محمّلة قبل ما شاشة البحث تظهر، مش في أول لفة
+  try {
+    const src = document.documentElement.dataset.theme === 'light' ? '/brand-word-light.svg' : '/brand-word-dark.svg';
+    const img = new Image();
+    img.src = src;
+  } catch {}
+}
+
 function applyLang() {
   appLang = settings.lang === 'ar' ? 'ar' : 'en';
   if (window.I18N) I18N.setLang(appLang);
   applyTheme();
+  warmMeetWord();
   renderSettings();
   if (tab === 'friends') renderFriends();
   if (tab === 'history') renderHistory();
