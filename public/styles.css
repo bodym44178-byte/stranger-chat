@@ -1077,15 +1077,16 @@ html[data-theme='light'] .logo-on-light { display: block; }
 }.qmark { animation: qmark 8s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes qmark { 0%, 84% { opacity: 0; } 90%, 96% { opacity: 1; } 100% { opacity: 0; } }
 
-.meet-word { position: absolute; left: 0; top: 23.4px; width: 232px; height: 75.2px; opacity: 0; }
-.meet-word.word-on-light { display: none; }
-html[data-theme='light'] .meet-word.word-on-dark { display: none; }
-html[data-theme='light'] .meet-word.word-on-light { display: block; }
-
-
+/* الكلمة الحقيقية تظهر بس لما الأنيميشن يبقى ممنوع (reduced motion)، وبتترسم كخلفية
+   على نفس الصندوق عشان مفيش عنصر تاني ممكن يظهر مع الأنيميشن. */
 @media (prefers-reduced-motion: reduce) {
   .meet-stage { display: none; }
-  .meet-word { animation: none !important; opacity: 1 !important; }
+  .meet {
+    background: url('/brand-word-dark.svg') no-repeat 0 23.4px / 232px 75.2px;
+  }
+  html[data-theme='light'] .meet {
+    background-image: url('/brand-word-light.svg');
+  }
 }
 
 
