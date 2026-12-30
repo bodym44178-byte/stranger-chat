@@ -89,15 +89,15 @@ function serveReports(req, res) {
   const blocked = Array.from(autoBlocked.keys()).map((sid) => '<li>' + esc(sid.slice(0, 6)) + '</li>').join('');
 
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end('<!doctype html><meta charset="utf-8"><title>Reports</title>'
+  res.end('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>البلاغات</title>'
     + '<style>body{font:14px system-ui;background:#111;color:#eee;padding:24px}'
-    + 'table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #333;padding:6px 8px;text-align:left}'
+    + 'table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #333;padding:6px 8px;text-align:start}'
     + 'th{color:#888;font-weight:600}</style>'
-    + '<h1>Reports</h1><p>' + reports.length + ' in memory (the last ' + REPORT_LOG_MAX + '), newest first. '
-    + 'They are also written to the service log as [report] lines.</p>'
-    + '<table><tr><th>when (UTC)</th><th>reason</th><th>from</th><th>about</th><th>country</th></tr>'
+    + '<h1>البلاغات</h1><p>' + reports.length + ' في الذاكرة (آخر ' + REPORT_LOG_MAX + ')، الأحدث الأول. '
+    + 'وبتتكتب كمان في لوج السيرفر بسطر [report].</p>'
+    + '<table><tr><th>الوقت (UTC)</th><th>السبب</th><th>من</th><th>عن</th><th>البلد</th></tr>'
     + rows + '</table>'
-    + '<h2>Auto-blocked right now</h2><ul>' + (blocked || '<li>none</li>') + '</ul>');
+    + '<h2>محجوبين تلقائي دلوقتي</h2><ul>' + (blocked || '<li>مفيش</li>') + '</ul>');
 }
 
 function ownerKey() {
@@ -113,7 +113,7 @@ function reportsRows() {
 }
 
 function pageShell(title, body) {
-  return '<!doctype html><meta charset="utf-8">'
+  return '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<title>' + esc(title) + '</title>'
     + '<style>'
@@ -126,7 +126,7 @@ function pageShell(title, body) {
     + '.card b{display:block;font-size:26px;line-height:1.15;font-weight:700}'
     + '.card span{color:#9aa1ad;font-size:12px}'
     + '.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}'
-    + 'table{border-collapse:collapse;width:100%;min-width:560px}td,th{border-bottom:1px solid #2a2d35;padding:7px 8px;text-align:left;font-size:13px}'
+    + 'table{border-collapse:collapse;width:100%;min-width:520px}td,th{border-bottom:1px solid #2a2d35;padding:7px 8px;text-align:start;font-size:13px}'
     + 'th{color:#9aa1ad;font-weight:600}'
     + '.note{color:#9aa1ad;font-size:12px;margin-top:6px}'
     + '</style>'
@@ -160,28 +160,28 @@ function serveOwner(req, res) {
   const online = clients.size;
   const blocked = autoBlocked.size;
   const cards = [
-    [online, 'online right now'],
-    [waiting, 'waiting to be matched'],
-    [ownerCounters.chatsToday, 'chats started today (UTC)'],
-    [ownerCounters.chatsTotal, 'chats since this restart'],
-    [ownerCounters.reportsTotal, 'reports since this restart'],
-    [reports.length, 'reports kept in memory'],
-    [blocked, 'auto-blocked right now'],
+    [online, 'متصلين دلوقتي'],
+    [waiting, 'مستنيين يبدأ معاهم شات'],
+    [ownerCounters.chatsToday, 'شاتات بدأت النهارده (UTC)'],
+    [ownerCounters.chatsTotal, 'شاتات من آخر تشغيل'],
+    [ownerCounters.reportsTotal, 'بلاغات من آخر تشغيل'],
+    [reports.length, 'بلاغات محفوظة في الذاكرة'],
+    [blocked, 'محجوبين تلقائي دلوقتي'],
   ].map(([n, label]) => '<div class="card"><b>' + esc(n) + '</b><span>' + esc(label) + '</span></div>').join('');
 
-  const body = '<h1>Owner dashboard</h1>'
+  const body = '<h1>لوحة الموقع</h1>'
     + '<div class="grid">' + cards + '</div>'
-    + '<p class="note">Everything here is in memory: a restart resets the counters. '
-    + 'The page refreshes itself every 20 seconds.</p>'
-    + '<h2>Recent reports</h2>'
-    + '<div class="wrap"><table><tr><th>when (UTC)</th><th>reason</th><th>from</th><th>about</th><th>country</th></tr>'
+    + '<p class="note">كل الأرقام دي في الذاكرة: أي إعادة تشغيل بترجّع العدادات من الأول. '
+    + 'الصفحة بتحدّث نفسها كل ٢٠ ثانية.</p>'
+    + '<h2>آخر البلاغات</h2>'
+    + '<div class="wrap"><table><tr><th>الوقت (UTC)</th><th>السبب</th><th>من</th><th>عن</th><th>البلد</th></tr>'
     + reportsRows() + '</table></div>'
-    + '<p class="note">Report ids are the same short ids the report page already shows. '
-    + '<a href="/reports?key=' + encodeURIComponent(key) + '">Full report page</a></p>'
+    + '<p class="note">الأرقام القصيرة دي هي نفسها اللي في صفحة البلاغات. '
+    + '<a href="/reports?key=' + encodeURIComponent(key) + '">صفحة البلاغات كاملة</a></p>'
     + '<meta http-equiv="refresh" content="20">';
 
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(pageShell('Owner dashboard', body));
+  res.end(pageShell('لوحة الموقع', body));
 }
 
 function serveStatic(req, res) {

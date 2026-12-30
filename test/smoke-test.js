@@ -440,8 +440,21 @@ async function runReports() {
   const right = await fetch(`http://127.0.0.1:${port}/reports?key=testtoken`);
   assert.equal(right.status, 200);
   const html = await right.text();
-  assert.ok(html.includes('Reports') && html.includes('rude'));
+  assert.ok(html.includes('البلاغات') && html.includes('rude'));
   ok('صفحة البلاغات مفتوحة بس بالتوكن وبتوري البلاغ');
+
+  // لوحة الموقع: نفس التوكن، أرقام مجمّعة وآخر البلاغات
+  const oNoKey = await fetch(`http://127.0.0.1:${port}/owner`);
+  assert.equal(oNoKey.status, 404);
+  const oWrong = await fetch(`http://127.0.0.1:${port}/owner?key=nope`);
+  assert.equal(oWrong.status, 404);
+  const oRight = await fetch(`http://127.0.0.1:${port}/owner?key=testtoken`);
+  assert.equal(oRight.status, 200);
+  const oHtml = await oRight.text();
+  assert.ok(oHtml.includes('لوحة الموقع'));
+  assert.ok(oHtml.includes('آخر البلاغات') && oHtml.includes('rude'));
+  assert.ok(!/online right now|Owner dashboard/.test(oHtml));
+  ok('لوحة الموقع مفتوحة بس بالتوكن وبتوري الأرقام وآخر البلاغات');
 
   V.ws.close();
   await sleep(150);
