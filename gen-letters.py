@@ -174,8 +174,8 @@ base = '''/* شاشة البحث: ٨ ستيك مان، كل واحد جسمه ب
 .meet-stage .head, .meet-stage .arc, .meet-stage .qmark { fill: none; stroke: currentColor; stroke-width: 2.84; stroke-linecap: round; stroke-linejoin: round; }
 
 @keyframes meet-head { 0%, 95% { opacity: 1; transform: scale(1); } 99%, 100% { opacity: 0; transform: scale(.6); } }
-@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 5.0; } }
-.qmark { stroke: var(--accent); stroke-width: 5.0; }
+@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 6.2; } }
+.qmark { stroke: var(--accent); stroke-width: 6.2; }
 ''' + '\n'.join(css) + qcss + '''
 
 .meet-word { position: absolute; left: 0; top: 23.4px; width: 232px; height: 75.2px; opacity: 0; }

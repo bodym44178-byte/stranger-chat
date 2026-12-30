@@ -747,8 +747,8 @@ html[data-theme='light'] .logo-on-light { display: block; }
 .meet-stage .head, .meet-stage .arc, .meet-stage .qmark { fill: none; stroke: currentColor; stroke-width: 2.84; stroke-linecap: round; stroke-linejoin: round; }
 
 @keyframes meet-head { 0%, 95% { opacity: 1; transform: scale(1); } 99%, 100% { opacity: 0; transform: scale(.6); } }
-@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 5.0; } }
-.qmark { stroke: var(--accent); stroke-width: 5.0; }
+@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 6.2; } }
+.qmark { stroke: var(--accent); stroke-width: 6.2; }
 .head-0 { animation: head-0 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes head-0 {
   0%, 26.0% { opacity: 1; }
