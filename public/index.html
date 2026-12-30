@@ -198,6 +198,25 @@
           <img class="word-on-dark" src="/brand-word-dark.svg" alt="" width="232" height="75">
           <img class="word-on-light" src="/brand-word-light.svg" alt="" width="232" height="75">
         </div>
+        <h2 id="search-title">Looking for someone…</h2>
+        <p id="search-sub">You’ll be connected the moment another person arrives.</p>
+        <span class="elapsed" id="elapsed">0:00</span>
+        <button class="btn btn-ghost" id="cancel-search" type="button">Cancel</button>
+      </div>
+    </section>
+
+    <!-- ============================================================== chat -->
+    <section class="view view-chat" id="view-chat" hidden>
+      <div class="chat-head">
+        <div class="peer">
+          <span class="peer-flag" id="peer-flag" aria-hidden="true">🌍</span>
+          <div class="peer-text">
+            <strong id="peer-country">Stranger</strong>
+            <span class="peer-sub">
+              <i class="dot" id="peer-dot" aria-hidden="true"></i>
+              <span id="peer-sub">Anonymous · connected</span>
+            </span>
+          </div>
         </div>
 
         <div class="chat-actions">
