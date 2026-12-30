@@ -503,6 +503,33 @@
     'Getting you back to the same person…': 'بنجهزك ترجع لنفس الشخص…',
     'That chat ended when the server restarted. Press Start to meet someone new.':
       'الشات ده خلص لما الموقع اتعمله restart. دوس ابدأ تقابل حد جديد.',
+    'Terms and privacy': 'الشروط والخصوصية',
+    'What is kept, and for how long.': 'إيه اللي بيتحفظ، وقد إيه.',
+    'Read': 'اقرا',
+    'What this is': 'إيه ده',
+    'A free chat that pairs you with a random stranger. No account, no profile, no sign-up. Using it means you agree to what is written on this page.':
+      'شات مجاني بيوصّلك بحد غريب عشوائي. مفيش حساب ولا بروفايل ولا تسجيل. استخدامك للموقع معناه إنك موافق على اللي مكتوب في الصفحة دي.',
+    'What stays in your browser': 'إيه اللي بيفضل في متصفحك',
+    'An anonymous id, your settings (language, country filter, sound, theme), your friends, your last chats for 7 days, and your passport counts. Clearing your browser data erases all of it. None of it is uploaded.':
+      'هوية مجهولة، وإعداداتك (اللغة، فلتر البلد، الصوت، الثيم)، وأصحابك، وآخر شاتاتك لمدة ٧ أيام، وعدّاد الباسبور. لو مسحت بيانات المتصفح كله بيروح. ومفيش حاجة من دي بتترفع.',
+    'What the server holds, and for how long': 'إيه اللي السيرفر بيحتفظ بيه، وقد إيه',
+    'Your open connection, your country (looked up from your IP; the IP itself is never shown to anyone), the messages of a chat that is happening now (the last 200, only until the chat ends), and the last 200 reports. Nothing is written to a database or a disk, and a restart erases everything — that is why a chat can end when the site is updated.':
+      'اتصالك المفتوح، وبلدك (بيتحدد من الـ IP، والـ IP نفسه مبيتبعتش لأي حد)، ورسايل الشات اللي شغال دلوقتي (آخر ٢٠٠ رسالة، وبيختفوا أول ما الشات يخلص)، وآخر ٢٠٠ بلاغ. مفيش أي حاجة بتتكتب في قاعدة بيانات ولا على ديسك، وأي restart بيمسح كل حاجة — عشان كده الشات ممكن يخلص لما الموقع يتحدّث.',
+    'Photos': 'الصور',
+    'A photo you send goes to the other person and is not kept on the server. It disappears with the chat. Photos are limited to 700 KB each and 10 per chat.':
+      'الصورة اللي بتبعتها بتروح للطرف التاني ومش بتتحفظ على السيرفر، وبتختفي مع الشات. الحد ٧٠٠ كيلو للصورة و١٠ صور في الشات.',
+    'Reports and blocks': 'البلاغات والحجب',
+    'When you report someone they are disconnected, and you will not be matched with them again in this session. If several different people report the same person, that person is blocked automatically. The owner of the site reads the reports.':
+      'لما تبلّغ عن حد بيتفصل على طول، ومش هتتقابلوا تاني في الجلسة دي. ولو كذا حد مختلف بلّغ عن نفس الشخص، بيتحجب أوتوماتيك. وصاحب الموقع بيقرا البلاغات.',
+    'Your side of it': 'اللي عليك',
+    'Be decent. No harassment, no threats, no illegal content, no spam. You must be old enough to use a site like this where you live. Breaking this can end your chat and get you blocked.':
+      'اتعامل باحترام. مفيش تحرش ولا تهديد ولا محتوى غير قانوني ولا سبام. ولازم تكون في السن اللي يسمحلك تستخدم موقع زي ده في بلدك. مخالفة ده ممكن تقفل شاتك وتتحجب.',
+    'What this site does not do': 'اللي الموقع مش بيعمله',
+    'No ads, no selling data, no tracking pixels. The hosting provider keeps ordinary server logs.':
+      'مفيش إعلانات، ولا بيع بيانات، ولا تتبع. شركة الاستضافة بتحتفظ بسجلات سيرفر عادية.',
+    'Reaching the owner': 'الوصول لصاحب الموقع',
+    'A report from inside a chat is the way to reach the owner of this site.':
+      'البلاغ من جوه الشات هو الطريقة الوحيدة للوصول لصاحب الموقع.',
   });
 
   /* Strings with numbers or names inside: matched by shape, not exactly. */

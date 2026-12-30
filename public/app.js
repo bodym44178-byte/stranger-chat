@@ -122,6 +122,10 @@ const el = {
   sheetTitle: $('sheet-title'),
   sheetBody: $('sheet-body'),
   sheetClose: $('sheet-close'),
+  legal: $('legal'),
+  legalClose: $('legal-close'),
+  legalRow: $('legal-row'),
+  footLegal: $('foot-legal'),
 
   ping: $('ping'),
   pingFlag: $('ping-flag'),
@@ -3127,6 +3131,16 @@ function closeSheet() {
   el.sheetBody.replaceChildren();
 }
 
+function openLegal() {
+  el.legal.hidden = false;
+  if (window.I18N) I18N.refresh();
+}
+
+function closeLegal() {
+  if (el.legal.hidden) return;
+  el.legal.hidden = true;
+}
+
 /* --------------------------------------------------------------- country */
 
 const COUNTRY_CODES = ('EG SA AE KW QA BH OM JO LB SY IQ PS YE LY TN DZ MA SD MR SO DJ KM '
@@ -3409,6 +3423,11 @@ el.passportRow.addEventListener('click', openPassport);
 el.transferRow.addEventListener('click', openTransfer);
 el.settingsBack.addEventListener('click', () => setTab('chat'));
 el.sheetClose.addEventListener('click', closeSheet);
+el.legalClose.addEventListener('click', closeLegal);
+el.legalRow.addEventListener('click', openLegal);
+el.footLegal.addEventListener('click', openLegal);
+el.legal.addEventListener('click', (e) => { if (e.target === el.legal) closeLegal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLegal(); });
 el.sheet.addEventListener('click', (e) => { if (e.target === el.sheet) closeSheet(); });
 
 el.setShareCountry.addEventListener('change', () => {

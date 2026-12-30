@@ -160,6 +160,7 @@
 
       <footer class="foot">
         <span>Stranger — anonymous chat. Nothing you type is stored on the server.</span>
+        <button class="foot-link" id="foot-legal" type="button">Terms and privacy</button>
       </footer>
     </section>
 
@@ -548,6 +549,17 @@
           <span class="set-pill" id="lang-value">العربية</span>
         </button>
 
+        <button class="set-row set-row-btn" id="legal-row" type="button">
+          <span class="set-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9 12h6M9 15.5h6"/></svg>
+          </span>
+          <span class="set-text">
+            <span class="set-name">Terms and privacy</span>
+            <span class="set-sub">What is kept, and for how long.</span>
+          </span>
+          <span class="set-pill">Read</span>
+        </button>
+
         <button class="set-row set-row-btn" id="transfer-row" type="button">
           <span class="set-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg>
@@ -660,7 +672,44 @@
   </div>
 </div>
 
-<script src="/i18n.js"></script><script src="/i18n.js"></script>
+<!-- ------------------------------------------------------ terms + privacy -->
+<div class="sheet-wrap" id="legal" hidden>
+  <div class="sheet legal-sheet" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+    <div class="sheet-head">
+      <strong id="legal-title">Terms and privacy</strong>
+      <button class="icon-btn" id="legal-close" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body legal-body">
+      <h3>What this is</h3>
+      <p>A free chat that pairs you with a random stranger. No account, no profile, no sign-up. Using it means you agree to what is written on this page.</p>
+
+      <h3>What stays in your browser</h3>
+      <p>An anonymous id, your settings (language, country filter, sound, theme), your friends, your last chats for 7 days, and your passport counts. Clearing your browser data erases all of it. None of it is uploaded.</p>
+
+      <h3>What the server holds, and for how long</h3>
+      <p>Your open connection, your country (looked up from your IP; the IP itself is never shown to anyone), the messages of a chat that is happening now (the last 200, only until the chat ends), and the last 200 reports. Nothing is written to a database or a disk, and a restart erases everything — that is why a chat can end when the site is updated.</p>
+
+      <h3>Photos</h3>
+      <p>A photo you send goes to the other person and is not kept on the server. It disappears with the chat. Photos are limited to 700 KB each and 10 per chat.</p>
+
+      <h3>Reports and blocks</h3>
+      <p>When you report someone they are disconnected, and you will not be matched with them again in this session. If several different people report the same person, that person is blocked automatically. The owner of the site reads the reports.</p>
+
+      <h3>Your side of it</h3>
+      <p>Be decent. No harassment, no threats, no illegal content, no spam. You must be old enough to use a site like this where you live. Breaking this can end your chat and get you blocked.</p>
+
+      <h3>What this site does not do</h3>
+      <p>No ads, no selling data, no tracking pixels. The hosting provider keeps ordinary server logs.</p>
+
+      <h3>Reaching the owner</h3>
+      <p>A report from inside a chat is the way to reach the owner of this site.</p>
+    </div>
+  </div>
+</div>
+
+<script src="/i18n.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
