@@ -55,6 +55,7 @@
   --dur-1: 150ms;
   --dur-2: 210ms;
   --dur-3: 260ms;
+  --dur-card: 170ms;
 }
 
 * { box-sizing: border-box; }
@@ -1050,7 +1051,7 @@ input, textarea { font-family: inherit; }
 }
 
 @keyframes panel-in {
-  from { opacity: 0; transform: translateY(-10px) scale(0.985); }
+  from { opacity: 0; transform: translateY(-4px) scale(0.9); }
   to { opacity: 1; transform: none; }
 }
 
@@ -3329,6 +3330,83 @@ html[dir='rtl'] .bubble { unicode-bidi: plaintext; }
     -webkit-backdrop-filter: blur(9px) saturate(135%);
     backdrop-filter: blur(9px) saturate(135%);
   }
+}
+
+/* ====================================== liquid glass: الحركة اللي بتحس بيها */
+
+/* البانل بيطلع من مكان الزرار اللي اتضغط، مش من نصه */
+.game-sheet { transform-origin: var(--ox, 50%) var(--oy, 0%); }
+
+/* الكروت بتطلع واحدة ورا التانية (8ms بين كل واحد) وبترجع تستقر بالنابض */
+@keyframes card-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+.game-sheet.open .game-card {
+  animation: card-rise var(--dur-card) var(--spring) both;
+  animation-delay: calc(var(--i, 0) * 8ms);
+}
+
+/* الكارت: لمعة بتعدي على الحرف، ونور تحت الصباع، ونزلة صغيرة وقت الضغط */
+.game-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.game-card::before {
+  content: '';
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -60%;
+  width: 50%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  transform: translateX(0) skewX(-12deg);
+  opacity: 0;
+  transition: transform var(--dur-3) var(--spring-soft), opacity var(--dur-1) var(--spring-soft);
+}
+
+.game-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(90% 70% at var(--px, 50%) var(--py, 0%), rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0) 62%);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--spring-soft);
+}
+
+.game-card:hover::before,
+.game-card:active::before { transform: translateX(340%) skewX(-12deg); opacity: 1; }
+
+.game-card:hover::after { opacity: 0.5; }
+
+.game-card:active {
+  transform: translateY(1px) scale(0.955);
+  border-color: rgba(var(--tone), 0.62);
+  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.34), inset 0 1px 0 var(--glass-edge);
+  transition-duration: 90ms;
+}
+
+.game-card:active::after { opacity: 0.9; }
+
+/* التابات: ضغطة صغيرة وانتقال نابض */
+.tab {
+  transition:
+    color var(--dur-1) var(--spring-soft),
+    background-color var(--dur-2) var(--spring-soft),
+    transform var(--dur-1) var(--spring);
+}
+
+.tab:active { transform: scale(0.94); }
+
+@media (prefers-reduced-motion: reduce) {
+  .game-sheet.open .game-card { animation: none; }
+  .game-card::before { display: none; }
 }
 
 /* من غير دعم للـ backdrop-filter: سطح معتم مقروء بدل ما يبان شفاف */

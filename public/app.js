@@ -2862,7 +2862,23 @@ el.stickerClose.addEventListener('click', closeStickers);
 
 el.gameClose.addEventListener('click', closeGame);
 
+function setSheetOrigin() {
+  const bar = el.gameBar.getBoundingClientRect();
+  if (!bar.width || !bar.height) return;
+  const btn = el.gamesBtnWide && el.gamesBtnWide.offsetParent ? el.gamesBtnWide : el.gamesBtn;
+  if (!btn) return;
+  const r = btn.getBoundingClientRect();
+  const ox = ((r.left + r.width / 2) - bar.left) / bar.width * 100;
+  const oy = ((r.top + r.height / 2) - bar.top) / bar.height * 100;
+  el.gameBar.style.setProperty('--ox', `${Math.round(Math.max(-60, Math.min(160, ox)))}%`);
+  el.gameBar.style.setProperty('--oy', `${Math.round(Math.max(-60, Math.min(160, oy)))}%`);
+}
+
 function setGamesSheet(open) {
+  if (open) {
+    setSheetOrigin();
+    el.gameBar.querySelectorAll('.game-card').forEach((card, i) => card.style.setProperty('--i', String(i)));
+  }
   el.gameBar.classList.toggle('open', Boolean(open));
   el.gamesBtn.setAttribute('aria-expanded', String(Boolean(open)));
   if (el.gamesBtnWide) el.gamesBtnWide.setAttribute('aria-expanded', String(Boolean(open)));
@@ -2876,6 +2892,14 @@ function toggleGamesSheet(e) {
 el.gamesBtn.addEventListener('click', toggleGamesSheet);
 if (el.gamesBtnWide) el.gamesBtnWide.addEventListener('click', toggleGamesSheet);
 if (el.gameSheetClose) el.gameSheetClose.addEventListener('click', () => setGamesSheet(false));
+
+el.gameBar.addEventListener('pointerdown', (e) => {
+  const card = e.target.closest('.game-card');
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty('--px', `${Math.round(((e.clientX - r.left) / r.width) * 100)}%`);
+  card.style.setProperty('--py', `${Math.round(((e.clientY - r.top) / r.height) * 100)}%`);
+});
 
 el.gameBar.addEventListener('click', (e) => {
   const card = e.target.closest('.game-card');
