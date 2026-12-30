@@ -1073,6 +1073,35 @@ function hideTyping() {
 
 /* ------------------------------------------------------------------ tabs */
 
+const tabsWrap = document.querySelector('.tabs');
+let tabIndicator = null;
+
+function moveTabIndicator(animate = true) {
+  if (!tabsWrap) return;
+  if (!tabIndicator) {
+    tabIndicator = document.createElement('span');
+    tabIndicator.className = 'tab-indicator';
+    tabIndicator.setAttribute('aria-hidden', 'true');
+    tabsWrap.prepend(tabIndicator);
+  }
+  const active = tabsWrap.querySelector('.tab.is-active');
+  const c = tabsWrap.getBoundingClientRect();
+  if (!active || !active.getBoundingClientRect().width) {
+    tabIndicator.classList.remove('is-ready');
+    return;
+  }
+  const r = active.getBoundingClientRect();
+  if (!animate) tabIndicator.style.transition = 'none';
+  tabIndicator.style.width = `${r.width}px`;
+  tabIndicator.style.height = `${r.height}px`;
+  tabIndicator.style.transform = `translate(${r.left - c.left}px, ${r.top - c.top}px)`;
+  tabIndicator.classList.add('is-ready');
+  if (!animate) {
+    void tabIndicator.offsetWidth;
+    tabIndicator.style.transition = '';
+  }
+}
+
 function setTab(name) {
   tab = name;
   for (const t of el.tabs) {
@@ -1081,6 +1110,7 @@ function setTab(name) {
     t.setAttribute('aria-selected', String(on));
   }
   for (const n of el.navItems) n.classList.toggle('is-active', n.dataset.tab === name);
+  moveTabIndicator();
 
   el.viewFriends.hidden = name !== 'friends';
   el.viewHistory.hidden = name !== 'history';
@@ -1104,6 +1134,10 @@ function setTab(name) {
 }
 
 for (const t of el.tabs) t.addEventListener('click', () => setTab(t.dataset.tab));
+
+window.addEventListener('resize', () => moveTabIndicator(false));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveTabIndicator(false));
+window.addEventListener('load', () => moveTabIndicator(false));
 for (const n of el.navItems) n.addEventListener('click', () => setTab(n.dataset.tab));
 
 function renderPhase() {

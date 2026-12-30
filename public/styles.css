@@ -56,6 +56,7 @@
   --dur-2: 210ms;
   --dur-3: 260ms;
   --dur-card: 170ms;
+  --nudge: 3px;
 }
 
 * { box-sizing: border-box; }
@@ -3269,6 +3270,8 @@ html[data-theme='light'] {
   --glass-drop: 0 18px 44px rgba(23, 24, 27, 0.16);
 }
 
+html[dir='rtl'] { --nudge: -3px; }
+
 html[data-theme='light'] .feature,
 html[data-theme='light'] .row { background: linear-gradient(180deg, #FFFFFF, #FAF8F4); }
 html[data-theme='light'] .step-list li { background: #FFFFFF; }
@@ -3407,6 +3410,72 @@ html[dir='rtl'] .bubble { unicode-bidi: plaintext; }
 @media (prefers-reduced-motion: reduce) {
   .game-sheet.open .game-card { animation: none; }
   .game-card::before { display: none; }
+}
+
+/* ============================ liquid glass: مؤشر التابات والهوفر */
+
+.tabs { position: relative; }
+
+.tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-radius: var(--r-pill);
+  background: linear-gradient(150deg, var(--accent-2), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 16px rgba(255, 121, 92, 0.28);
+  transform: translate(0, 0);
+  transition: transform var(--dur-3) var(--spring), width var(--dur-3) var(--spring-soft), height var(--dur-2) var(--spring-soft);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+}
+
+.tab-indicator.is-ready { opacity: 1; }
+
+.tab { z-index: 1; }
+
+.tab.is-active {
+  background: none;
+  box-shadow: none;
+}
+
+/* هوفر: الزر يزحف لجنب شوية (بس على أجهزة فيها مؤشر، واللمس بيفضل زيه) */
+@media (hover: hover) and (pointer: fine) {
+  .btn {
+    transition:
+      transform 120ms var(--spring),
+      background-color var(--dur-1) var(--spring-soft),
+      box-shadow var(--dur-2) var(--spring-soft),
+      opacity var(--dur-1) var(--spring-soft);
+  }
+
+  .btn:hover { transform: translate(var(--nudge), -1px); }
+  .btn:active { transform: translate(var(--nudge), 0) scale(0.985); }
+
+  .icon-btn {
+    transition:
+      transform 120ms var(--spring),
+      color var(--dur-1) var(--spring-soft),
+      background-color var(--dur-1) var(--spring-soft);
+  }
+
+  .icon-btn:hover { transform: translateX(var(--nudge)); }
+  .icon-btn:active { transform: translateX(var(--nudge)) scale(0.94); }
+
+  .tab {
+    transition:
+      transform 120ms var(--spring),
+      color var(--dur-1) var(--spring-soft),
+      background-color var(--dur-2) var(--spring-soft);
+  }
+
+  .tab:hover { transform: translateX(var(--nudge)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator { transition: none; }
 }
 
 /* من غير دعم للـ backdrop-filter: سطح معتم مقروء بدل ما يبان شفاف */
