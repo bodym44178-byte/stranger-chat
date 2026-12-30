@@ -3678,3 +3678,10 @@ updateFriendBadges();
 setTab('chat');
 showLanding();
 connect();
+
+/* ------------------------------------------------------------------ PWA */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell بس */ });
+  });
+}
