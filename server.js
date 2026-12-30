@@ -580,6 +580,30 @@ function countChat() {
 const reportsAgainst = new Map(); // sid -> Map<reporterSid, وقت>
 const autoBlocked = new Map();  // sid -> لحد امتى محجوب
 
+/* رسايل بتستنى لصاحبك — في الذاكرة بس، ومبتعيش بعد إعادة التشغيل */
+const friendNotes = new Map();   // sid -> [{ id, from, at, text }]
+const NOTE_MAX = 10;             // أقصى عدد رسايل مستنية لأي شخص
+const NOTE_TEXT_MAX = 280;
+const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
+let nextNoteId = 1;
+
+function pruneNotes(sid) {
+  const list = friendNotes.get(sid);
+  if (!list) return [];
+  const alive = list.filter((n) => Date.now() - n.at < NOTE_TTL_MS);
+  if (alive.length) friendNotes.set(sid, alive); else friendNotes.delete(sid);
+  return alive;
+}
+
+function saveNote(toSid, fromSid, text) {
+  const list = pruneNotes(toSid);
+  const note = { id: 'n' + nextNoteId++, from: fromSid, at: Date.now(), text };
+  list.push(note);
+  while (list.length > NOTE_MAX) list.shift();
+  friendNotes.set(toSid, list);
+  return { note, count: list.length };
+}
+
 const REPORT_LOG_MAX = 200;
 const AUTO_BLOCK_REPORTS = 3;                     // ٣ أشخاص مختلفين
 const AUTO_BLOCK_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -1265,6 +1289,10 @@ async function handleMessage(client, raw) {
       client.send({ t: 'hello', sid, country: client.country || null, stickers: stickerCatalog(), ice: icebreakers.catalog() });
       client.send({ t: 'stats', online: clients.size, waiting: countWaiting() });
 
+      // رسايل مستنية من صحابه وهو مش موجود
+      const pendingNotes = pruneNotes(sid);
+      if (pendingNotes.length) client.send({ t: 'friend_notes', notes: pendingNotes });
+
       // رجع بنفس الـ sid وله غرفة مستنية؟ يفضل مع نفس الشخص.
       if (reattachRoom(client)) break;
 
@@ -1556,6 +1584,37 @@ async function handleMessage(client, raw) {
     case 'friend_decline': {
       const target = bySid.get(sanitizeSid(msg.sid));
       if (target && target.conn.open) target.send({ t: 'friend_declined' });
+      break;
+    }
+
+    case 'friend_note': {
+      // رسالة لصاحب مش أونلاين: بتتحفظ في الذاكرة وتوصله أول ما يدخل
+      const text = String(msg.text == null ? '' : msg.text).replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      if (text.length > NOTE_TEXT_MAX) {
+        client.send({ t: 'notice', code: 'too_long' });
+        return;
+      }
+      const toSid = sanitizeSid(msg.sid);
+      if (!toSid || toSid === client.sid) {
+        client.send({ t: 'friend_error', code: 'bad_sid' });
+        return;
+      }
+      if (!bumpRate(client)) {
+        client.send({ t: 'notice', code: 'slow_down' });
+        return;
+      }
+      const verdict = inspectMessage(text);
+      if (!verdict.ok) {
+        client.send({ t: 'blocked', reason: verdict.reason });
+        return;
+      }
+      const { note, count } = saveNote(toSid, client.sid, text);
+      const target = bySid.get(toSid);
+      if (target && target.conn.open) {
+        target.send({ t: 'friend_note', id: note.id, text: note.text, at: note.at, from: { sid: client.sid, country: client.showCountry === false ? null : (client.country || null) } });
+      }
+      client.send({ t: 'friend_note_saved', sid: toSid, count, delivered: Boolean(target && target.conn.open) });
       break;
     }
 

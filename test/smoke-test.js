@@ -177,6 +177,71 @@ async function runCore() {
   await sleep(250);
 }
 
+
+/* ------------------------------------- رسايل بتستنى لصاحبك */
+
+async function runFriendNotes() {
+  const me = await connect('N1');
+  send(me, { t: 'hello', sid: 'noter1111222233' });
+  await waitFor(me, is('hello'), 'hello noter');
+
+  // صاحب مش أونلاين: الرسالة بتتحفظ
+  send(me, { t: 'friend_note', sid: 'friend9999000011', text: 'وحشتني، كلمني لما تيجي' });
+  const saved = await waitFor(me, is('friend_note_saved'), 'note saved');
+  assert.equal(saved.count, 1);
+  assert.equal(saved.delivered, false);
+  ok('رسالة لصاحب مش أونلاين بتتحفظ');
+
+  // نفس الرسالة بتوصل له أول ما يدخل
+  const friend = await connect('N2');
+  send(friend, { t: 'hello', sid: 'friend9999000011' });
+  await waitFor(friend, is('hello'), 'hello friend');
+  const notes = await waitFor(friend, is('friend_notes'), 'notes on hello');
+  assert.equal(notes.notes.length, 1);
+  assert.equal(notes.notes[0].text, 'وحشتني، كلمني لما تيجي');
+  assert.equal(notes.notes[0].from, 'noter1111222233');
+  ok('الرسالة المستنية بتوصل أول ما يدخل');
+
+  // لو صاحبه أونلاين بتروح على طول
+  send(me, { t: 'friend_note', sid: 'friend9999000011', text: 'انت هنا؟' });
+  const pushed = await waitFor(friend, is('friend_note'), 'live note');
+  assert.equal(pushed.text, 'انت هنا؟');
+  const saved2 = await waitFor(me, is('friend_note_saved'), 'note saved 2');
+  assert.equal(saved2.delivered, true);
+  ok('لو صاحبه أونلاين الرسالة بتوصل فورًا');
+
+  // نفس فلتر الرسايل بيمشي على المستنية
+  send(me, { t: 'friend_note', sid: 'friend9999000011', text: 'كلمني على 0101 234 5678' });
+  const blockedNote = await waitFor(me, is('blocked'), 'blocked note');
+  assert.equal(blockedNote.reason, 'contact');
+  ok('فلتر الأرقام بيمشي على الرسايل المستنية');
+
+  // الطول: الرسالة الطويلة بتترفض
+  send(me, { t: 'friend_note', sid: 'friend9999000011', text: 'ا'.repeat(400) });
+  const tooLong = await waitFor(me, is('notice'), 'too long note');
+  assert.equal(tooLong.code, 'too_long');
+  ok('الرسالة الطويلة بتترفض');
+
+  // سقف العدد: ١٠ رسايل مستنية بالكتير
+  // بفاصل بين الرسايل عشان حد المعدل (٨ في ٥ ثواني) يفضل زي ما هو
+  await sleep(5200);
+  for (let i = 0; i < 12; i += 1) {
+    await sleep(700);
+    send(me, { t: 'friend_note', sid: 'capped0000001111', text: 'رسالة ' + i });
+    await waitFor(me, is('friend_note_saved'), 'note ' + i);
+  }
+  const cap = await connect('N3');
+  send(cap, { t: 'hello', sid: 'capped0000001111' });
+  await waitFor(cap, is('hello'), 'hello cap');
+  const capNotes = await waitFor(cap, is('friend_notes'), 'capped notes');
+  assert.equal(capNotes.notes.length, 10);
+  assert.equal(capNotes.notes[9].text, 'رسالة 11');
+  ok('سقف ١٠ رسايل مستنية لكل شخص');
+
+  me.ws.close(); friend.ws.close(); cap.ws.close();
+  await sleep(150);
+}
+
 /* ------------------------------------- المطابقة الأوتوماتيك + البلد */
 
 async function runMatching() {
@@ -1465,6 +1530,7 @@ async function main() {
   await runIce();
   await runReactions();
   await runFriends();
+  await runFriendNotes();
   await runCountry();
   await runSettings();
   console.log(`\n  كل الاختبارات نجحت (${passed})\n`);
