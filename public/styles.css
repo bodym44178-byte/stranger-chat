@@ -741,16 +741,18 @@ html[data-theme='light'] .logo-on-light { display: block; }
   padding: 24px;
 }
 
-/* شاشة البحث: اتنين ستيك بيسلموا على بعض، وبعدين إيدين كتير تنضم، وبعدها الكلمة */
+/* شاشة البحث: ستيك مان بيسلّموا على بعض، وبعدين الخطوط نفسها بتتمد وتتحوّل لكلمة stranger? */
 .meet {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: 4px;
+  position: relative;
+  width: 232px;
+  height: 122px;
+  margin-bottom: 2px;
 }
 
 .meet-art {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 232px;
   height: 116px;
   color: var(--accent-2);
@@ -765,6 +767,12 @@ html[data-theme='light'] .logo-on-light { display: block; }
   stroke-linejoin: round;
 }
 
+.meet-art .fig { transform-box: view-box; }
+.fig-a { transform-origin: 86px 66px; }
+.fig-b { transform-origin: 154px 66px; }
+.fig-c { transform-origin: 40px 70px; }
+.fig-d { transform-origin: 200px 70px; }
+
 .meet-art .arm { transform-box: view-box; }
 .meet-art .arm-out { transform-origin: 86px 56px; }
 .fig-b .arm-out { transform-origin: 154px 56px; }
@@ -773,80 +781,108 @@ html[data-theme='light'] .logo-on-light { display: block; }
 .fig-c .arm { transform-origin: 40px 62px; }
 .fig-d .arm { transform-origin: 200px 62px; }
 
-.hand-join { fill: var(--accent); }
+.hand-join { fill: var(--accent); transform-box: view-box; transform-origin: 120px 69px; }
 
-.meet-word { display: block; height: 22px; margin: 2px 0 8px; }
-.meet-word img { display: block; height: 22px; width: auto; }
-.meet-word .logo-on-light { display: none; }
-html[data-theme='light'] .meet-word .logo-on-dark { display: none; }
-html[data-theme='light'] .meet-word .logo-on-light { display: block; }
+/* الكلمة: نفس الخط اليدوي، بتمتد من تحت الإيدين لحد ما تبقى هي الشكل */
+.meet-word {
+  position: absolute;
+  left: 16px;
+  top: 30px;
+  width: 200px;
+  height: 65px;
+  -webkit-mask-image: linear-gradient(90deg, #000 0 28%, rgba(0, 0, 0, 0) 62%);
+  mask-image: linear-gradient(90deg, #000 0 28%, rgba(0, 0, 0, 0) 62%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.meet-word.word-on-light { display: none; }
+html[data-theme='light'] .meet-word.word-on-dark { display: none; }
+html[data-theme='light'] .meet-word.word-on-light { display: block; }
 
-/* التوقيت كله ~٤.٨ ثانية وبيلف */
-.fig-a { animation: meet-left 4.8s var(--spring-soft) infinite; }
-.fig-b { animation: meet-right 4.8s var(--spring-soft) infinite; }
-.fig-a .arm-out { animation: meet-wave-a 4.8s var(--spring-soft) infinite; }
-.fig-b .arm-out { animation: meet-wave-b 4.8s var(--spring-soft) infinite; }
-.fig-c { animation: meet-join 4.8s var(--spring-soft) infinite; }
-.fig-d { animation: meet-join 4.8s var(--spring-soft) infinite 0.08s; }
-.hand-join { animation: meet-dot 4.8s var(--spring-soft) infinite; }
-.meet-word { animation: meet-word 4.8s var(--spring-soft) infinite; }
+/* الدورة ٦.٢ ثانية: سلام ← مجموعة ← الخطوط بتتمد وتتحول للكلمة ← وقفة ← من الأول */
+.fig-a { animation: meet-fig-a 6.2s cubic-bezier(.45, 0, .25, 1) infinite; }
+.fig-b { animation: meet-fig-b 6.2s cubic-bezier(.45, 0, .25, 1) infinite; }
+.fig-c { animation: meet-fig-c 6.2s cubic-bezier(.45, 0, .25, 1) infinite; }
+.fig-d { animation: meet-fig-d 6.2s cubic-bezier(.45, 0, .25, 1) infinite; }
+.fig-a .arm-out { animation: meet-wave-a 6.2s cubic-bezier(.45, 0, .25, 1) infinite; }
+.fig-b .arm-out { animation: meet-wave-b 6.2s cubic-bezier(.45, 0, .25, 1) infinite; }
+.hand-join { animation: meet-dot 6.2s cubic-bezier(.45, 0, .25, 1) infinite; }
+.meet-word { animation: meet-word 6.2s cubic-bezier(.4, 0, .2, 1) infinite; }
 
-@keyframes meet-left {
-  0% { opacity: 0; transform: translateX(-16px); }
-  10% { opacity: 1; transform: none; }
-  84% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateX(-8px); }
+@keyframes meet-fig-a {
+  0% { opacity: 0; transform: translateX(-20px); }
+  7%, 38% { opacity: 1; transform: none; }
+  46% { opacity: .9; transform: translate(6px, -2px) scale(1.22, .74) skewX(-7deg); }
+  52%, 100% { opacity: 0; transform: translate(18px, 5px) scale(1.55, .34) skewX(-13deg); }
 }
 
-@keyframes meet-right {
-  0% { opacity: 0; transform: translateX(16px); }
-  10% { opacity: 1; transform: none; }
-  84% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateX(8px); }
+@keyframes meet-fig-b {
+  0% { opacity: 0; transform: translateX(20px); }
+  7%, 38% { opacity: 1; transform: none; }
+  46% { opacity: .9; transform: translate(-6px, -2px) scale(1.22, .74) skewX(7deg); }
+  52%, 100% { opacity: 0; transform: translate(-18px, 5px) scale(1.55, .34) skewX(13deg); }
 }
 
-/* الستيك مان بيسلّم: إيده البرّانية بتلوّح */
+@keyframes meet-fig-c {
+  0%, 18% { opacity: 0; transform: translate(-14px, 4px) scale(.9); }
+  30%, 38% { opacity: 1; transform: none; }
+  46% { opacity: .85; transform: translate(22px, -2px) scale(1.35, .66) skewX(-9deg); }
+  52%, 100% { opacity: 0; transform: translate(40px, 7px) scale(1.8, .3) skewX(-15deg); }
+}
+
+@keyframes meet-fig-d {
+  0%, 18% { opacity: 0; transform: translate(14px, 4px) scale(.9); }
+  30%, 38% { opacity: 1; transform: none; }
+  46% { opacity: .85; transform: translate(-22px, -2px) scale(1.35, .66) skewX(9deg); }
+  52%, 100% { opacity: 0; transform: translate(-40px, 7px) scale(1.8, .3) skewX(15deg); }
+}
+
+/* السلام: الإيد البرّانية بتلوّح، وفي التحوّل بتتمد بره */
 @keyframes meet-wave-a {
-  0%, 10% { transform: rotate(0deg); }
-  16% { transform: rotate(24deg); }
-  22% { transform: rotate(6deg); }
-  28% { transform: rotate(24deg); }
-  34%, 100% { transform: rotate(0deg); }
+  0%, 8% { transform: rotate(0deg); }
+  13% { transform: rotate(26deg); }
+  18% { transform: rotate(4deg); }
+  23% { transform: rotate(26deg); }
+  29%, 38% { transform: rotate(0deg); }
+  46% { transform: rotate(38deg) scaleX(1.2); }
+  52%, 100% { transform: rotate(58deg) scaleX(1.4); }
 }
 
 @keyframes meet-wave-b {
-  0%, 10% { transform: rotate(0deg); }
-  16% { transform: rotate(-24deg); }
-  22% { transform: rotate(-6deg); }
-  28% { transform: rotate(-24deg); }
-  34%, 100% { transform: rotate(0deg); }
+  0%, 8% { transform: rotate(0deg); }
+  13% { transform: rotate(-26deg); }
+  18% { transform: rotate(-4deg); }
+  23% { transform: rotate(-26deg); }
+  29%, 38% { transform: rotate(0deg); }
+  46% { transform: rotate(-38deg) scaleX(1.2); }
+  52%, 100% { transform: rotate(-58deg) scaleX(1.4); }
 }
 
-@keyframes meet-join {
-  0%, 24% { opacity: 0; transform: translateY(6px); }
-  34% { opacity: 1; transform: none; }
-  84% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateY(4px); }
-}
-
+/* نقطة السلام بتسيب مكانها وتبقى نقطة علامة الاستفهام */
 @keyframes meet-dot {
-  0%, 24% { opacity: 0; transform: scale(0.4); }
-  32% { opacity: 1; transform: scale(1); }
-  84% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(0.6); }
+  0%, 20% { opacity: 0; transform: translate(0, 0) scale(.4); }
+  27% { opacity: 1; transform: translate(0, 0) scale(1); }
+  44% { opacity: 1; transform: translate(0, 0) scale(1); }
+  57% { opacity: 1; transform: translate(85px, 2px) scale(1.12); }
+  64%, 100% { opacity: 0; transform: translate(85px, 2px) scale(1.16); }
 }
 
 @keyframes meet-word {
-  0%, 46% { opacity: 0; transform: translateY(5px) scale(0.96); }
-  58%, 84% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateY(3px); }
+  0%, 44% { -webkit-mask-position: 100% 0; mask-position: 100% 0; opacity: 1; }
+  64%, 90% { -webkit-mask-position: 0% 0; mask-position: 0% 0; opacity: 1; }
+  100% { -webkit-mask-position: 0% 0; mask-position: 0% 0; opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .meet-art .fig,
-  .meet-art .arm,
-  .meet-art .hand-join,
-  .meet-word { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .meet-art { display: none; }
+  .meet-word {
+    animation: none !important;
+    opacity: 1 !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
 }
 
 .search-wrap {
