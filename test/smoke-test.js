@@ -559,6 +559,17 @@ async function runReports() {
   assert.equal(goodSub.status, 200);
   ok('الاشتراك في الإشعارات بيتسجل والاشتراك الناقص بيترفض');
 
+  // إشعار تجريبي لجهاز مش مسجّل: السيرفر بيقول كده بصراحة
+  const noSub = await fetch(`http://127.0.0.1:${port}/push/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sid: 'nobody0000111122' }),
+  });
+  const noSubJson = await noSub.json();
+  assert.equal(noSubJson.ok, false);
+  assert.equal(noSubJson.error, 'no_subscription');
+  ok('الإشعار التجريبي بيقول لو الجهاز مش مسجّل');
+
   assert.ok(oHtml.includes('لوحة الموقع'));
   assert.ok(oHtml.includes('آخر البلاغات') && oHtml.includes('rude'));
   assert.ok(!/online right now|Owner dashboard/.test(oHtml));

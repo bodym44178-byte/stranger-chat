@@ -24,6 +24,12 @@
     'Notifications': 'الإشعارات',
     'Waiting for you': 'مستنية ليك',
     'Phone notifications': 'إشعارات الموبايل',
+    'Send a test notification': 'ابعت إشعار تجريبي',
+    'Sending…': 'بيبعت…',
+    'Accepted by the push service (status ': 'خدمة الإشعارات قبلته (حالة ',
+    'This device is not subscribed yet — turn the row above on first.': 'الجهاز ده مش مسجّل لسه — شغّل الصف اللي فوق الأول.',
+    'The push service refused it: ': 'خدمة الإشعارات رفضته: ',
+    'Could not reach the server to send the test.': 'مش قادر أوصل للسيرفر عشان أبعت التجربة.',
     'Notifications are blocked for this site. Tap the settings icon next to the address, open Permissions, set Notifications to Allow.':
       'الإشعارات مقفولة للموقع ده. دوس على أيقونة الإعدادات جنب العنوان، افتح Permissions، وخلّي Notifications على Allow.',
     'Then come back to this tab — it switches itself on. No reload needed.':

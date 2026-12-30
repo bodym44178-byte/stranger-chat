@@ -170,12 +170,35 @@
     <!-- ========================================================= searching -->
     <section class="view view-search" id="view-search" hidden>
       <div class="search-wrap">
-        <div class="radar" aria-hidden="true">
-          <span class="ring ring-1"></span>
-          <span class="ring ring-2"></span>
-          <span class="ring ring-3"></span>
-          <span class="radar-core">
-            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <div class="meet" aria-hidden="true">
+          <svg class="meet-art" viewBox="0 0 240 120" role="presentation">
+            <g class="fig fig-a">
+              <circle class="ink" cx="86" cy="38" r="9" />
+              <path class="ink" d="M86 47v30M86 77l-11 24M86 77l11 24" />
+              <path class="ink arm arm-out" d="M86 56 70 68" />
+              <path class="ink arm arm-in" d="M86 56 98 68" />
+            </g>
+            <g class="fig fig-b">
+              <circle class="ink" cx="154" cy="38" r="9" />
+              <path class="ink" d="M154 47v30M154 77l-11 24M154 77l11 24" />
+              <path class="ink arm arm-out" d="M154 56 170 68" />
+              <path class="ink arm arm-in" d="M154 56 142 68" />
+            </g>
+            <g class="fig fig-c">
+              <circle class="ink" cx="40" cy="46" r="8" />
+              <path class="ink" d="M40 54v26M40 80l-9 21M40 80l9 21" />
+              <path class="ink arm" d="M40 62 74 70" />
+            </g>
+            <g class="fig fig-d">
+              <circle class="ink" cx="200" cy="46" r="8" />
+              <path class="ink" d="M200 54v26M200 80l-9 21M200 80l9 21" />
+              <path class="ink arm" d="M200 62 166 70" />
+            </g>
+            <circle class="hand-join" cx="120" cy="69" r="4.2" />
+          </svg>
+          <span class="meet-word">
+            <img class="logo-on-dark" src="/brand-lockup-dark.svg" alt="" width="112" height="22">
+            <img class="logo-on-light" src="/brand-lockup-light.svg" alt="" width="112" height="22">
           </span>
         </div>
         <h2 id="search-title">Looking for someone…</h2>
@@ -537,6 +560,8 @@
           </span>
           <span class="set-value" id="push-state">Off</span>
         </button>
+        <button class="btn btn-soft btn-sm push-test" id="push-test" type="button" hidden>Send a test notification</button>
+        <p class="set-hint" id="push-result" hidden></p>
         <p class="set-hint" id="push-hint" hidden>
           Notifications are blocked for this site. Tap the settings icon next to the address, open Permissions, set Notifications to Allow.<br>
           Then come back to this tab — it switches itself on. No reload needed.

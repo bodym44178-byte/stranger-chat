@@ -186,8 +186,9 @@ function serveOwner(req, res) {
 
 function serveStatic(req, res) {
   // الاشتراك في الإشعارات هو الـPOST الوحيد المسموح
-  const isPushSubscribe = req.method === 'POST' && String(req.url || '').split('?')[0] === '/push/subscribe';
-  if (req.method !== 'GET' && req.method !== 'HEAD' && !isPushSubscribe) {
+  const pushPath = String(req.url || '').split('?')[0];
+  const isPushPost = req.method === 'POST' && (pushPath === '/push/subscribe' || pushPath === '/push/test');
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !isPushPost) {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');
     return;
@@ -206,9 +207,38 @@ function serveStatic(req, res) {
     }
     if (pathname === '/push/key') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ key: vapidKeys ? vapidKeys.publicKey : null, ready: Boolean(webpush), why: pushError }));
+      res.end(JSON.stringify({ key: vapidKeys ? vapidKeys.publicKey : null, ready: Boolean(webpush), stable: vapidStable, why: pushError }));
       return;
     }
+    if (pathname === '/push/test') {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Method Not Allowed');
+        return;
+      }
+      let raw = '';
+      req.on('data', (chunk) => { raw += chunk; if (raw.length > 4000) req.destroy(); });
+      req.on('end', async () => {
+        let body = null;
+        try { body = JSON.parse(raw); } catch { body = null; }
+        const sid = body && sanitizeSid(body.sid);
+        if (!sid) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'bad_sid' }));
+          return;
+        }
+        const result = await pushTo(sid, {
+          title: 'Stranger',
+          body: 'الإشعارات شغالة على الجهاز ده ✅',
+          url: '/',
+          tag: 'test',
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(result));
+      });
+      return;
+    }
+
     if (pathname === '/push/subscribe') {
       if (req.method !== 'POST') {
         res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -627,20 +657,43 @@ let webpush = null;
 let pushError = null;
 try { webpush = require('web-push'); } catch (err) { webpush = null; pushError = String(err && err.message ? err.message : err).slice(0, 200); }
 let vapidKeys = null;
+let vapidStable = false;
 if (webpush) {
-  vapidKeys = webpush.generateVAPIDKeys();
+  const envPub = (process.env.VAPID_PUBLIC_KEY || '').trim();
+  const envPriv = (process.env.VAPID_PRIVATE_KEY || '').trim();
+  if (envPub && envPriv) {
+    vapidKeys = { publicKey: envPub, privateKey: envPriv };
+    vapidStable = true;
+  } else {
+    // مفيش مفاتيح في البيئة: بنولّد كل مرة، وده معناه إن الاشتراكات بتموت مع كل نشر
+    vapidKeys = webpush.generateVAPIDKeys();
+    vapidStable = false;
+    console.log('[push] no VAPID keys in env — generated a temporary pair; set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to keep subscriptions alive across deploys');
+  }
   try {
     webpush.setVapidDetails('mailto:owner@stranger-chat.local', vapidKeys.publicKey, vapidKeys.privateKey);
-  } catch { webpush = null; }
+  } catch (err) {
+    console.log('[push] setVapidDetails failed', err && err.message);
+    webpush = null;
+  }
 }
 const pushSubs = new Map();   // sid -> subscription
 
 function pushTo(sid, payload) {
-  if (!webpush || !sid) return;
+  if (!webpush || !sid) return Promise.resolve({ ok: false, error: 'push_off' });
   const sub = pushSubs.get(sid);
-  if (!sub) return;
-  webpush.sendNotification(sub, JSON.stringify(payload)).catch((err) => {
-    if (err && (err.statusCode === 404 || err.statusCode === 410)) pushSubs.delete(sid);
+  if (!sub) return Promise.resolve({ ok: false, error: 'no_subscription' });
+  return webpush.sendNotification(sub, JSON.stringify(payload)).then((res) => {
+    console.log('[push] sent', sid.slice(0, 6), res && res.statusCode);
+    return { ok: true, statusCode: res && res.statusCode };
+  }).catch((err) => {
+    const code = err && err.statusCode;
+    console.log('[push] failed', sid.slice(0, 6), code || (err && err.message));
+    if (code === 404 || code === 410) {
+      pushSubs.delete(sid);
+      console.log('[push] dropped dead subscription', sid.slice(0, 6), code);
+    }
+    return { ok: false, statusCode: code || null, error: String((err && err.message) || err).slice(0, 120) };
   });
 }
 let nextNoteId = 1;

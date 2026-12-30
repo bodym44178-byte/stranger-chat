@@ -3767,11 +3767,43 @@ function urlB64ToUint8(base64) {
 }
 
 const pushHint = document.getElementById('push-hint');
+const pushTest = document.getElementById('push-test');
+const pushResult = document.getElementById('push-result');
+
+function paintPushResult(text, bad) {
+  if (!pushResult) return;
+  if (!text) { pushResult.hidden = true; return; }
+  pushResult.hidden = false;
+  pushResult.textContent = text;
+  pushResult.classList.toggle('is-bad', Boolean(bad));
+}
+
+async function sendTestPush() {
+  paintPushResult('Sending…', false);
+  try {
+    const res = await fetch('/push/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sid: loadSid() }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (out && out.ok) {
+      paintPushResult('Accepted by the push service (status ' + (out.statusCode || 'ok') + '). It should land on this phone in a second.', false);
+    } else if (out && out.error === 'no_subscription') {
+      paintPushResult('This device is not subscribed yet — turn the row above on first.', true);
+    } else {
+      paintPushResult('The push service refused it: ' + (out.statusCode || out.error || 'unknown') + '. Try turning notifications off and on again.', true);
+    }
+  } catch {
+    paintPushResult('Could not reach the server to send the test.', true);
+  }
+}
 
 function paintPush(state) {
   if (!pushState) return;
   pushState.textContent = state;
   if (pushHint) pushHint.hidden = state !== 'Blocked';
+  if (pushTest) pushTest.hidden = state !== 'On';
 }
 
 async function subscribePush() {
@@ -3780,11 +3812,23 @@ async function subscribePush() {
   const res = await fetch('/push/key', { cache: 'no-store' });
   const data = await res.json();
   if (!data || !data.key) return false;
+  const keyBytes = urlB64ToUint8(data.key);
   let sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    // لو مفتاح السيرفر اتغير، الاشتراك القديم بيبقى ميت — بنستبدله بواحد جديد
+    const used = sub.options && sub.options.applicationServerKey
+      ? new Uint8Array(sub.options.applicationServerKey)
+      : null;
+    const same = used && used.length === keyBytes.length && used.every((v, i) => v === keyBytes[i]);
+    if (!same) {
+      try { await sub.unsubscribe(); } catch { /* ignore */ }
+      sub = null;
+    }
+  }
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlB64ToUint8(data.key),
+      applicationServerKey: keyBytes,
     });
   }
   const out = await fetch('/push/subscribe', {
@@ -3826,6 +3870,10 @@ if (pushRow) {
       toast('Could not turn notifications on');
     }
   });
+}
+
+if (pushTest) {
+  pushTest.addEventListener('click', () => { sendTestPush().catch(() => {}); });
 }
 
 window.addEventListener('load', () => { refreshPushState().catch(() => {}); });

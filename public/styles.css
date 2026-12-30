@@ -741,6 +741,106 @@ html[data-theme='light'] .logo-on-light { display: block; }
   padding: 24px;
 }
 
+/* شاشة البحث: اتنين ستيك بيسلموا على بعض، وبعدين إيدين كتير تنضم، وبعدها الكلمة */
+.meet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.meet-art {
+  width: 208px;
+  height: 104px;
+  color: var(--accent-2);
+  overflow: visible;
+}
+
+.meet-art .ink {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.meet-art .arm { transform-box: view-box; }
+.meet-art .arm-out { transform-origin: 86px 56px; }
+.fig-b .arm-out { transform-origin: 154px 56px; }
+.fig-a .arm-in { transform-origin: 86px 56px; }
+.fig-b .arm-in { transform-origin: 154px 56px; }
+.fig-c .arm { transform-origin: 40px 62px; }
+.fig-d .arm { transform-origin: 200px 62px; }
+
+.hand-join { fill: var(--accent); }
+
+.meet-word { display: block; height: 22px; }
+.meet-word img { display: block; height: 22px; width: auto; }
+
+/* التوقيت كله ~٤.٨ ثانية وبيلف */
+.fig-a { animation: meet-left 4.8s var(--spring-soft) infinite; }
+.fig-b { animation: meet-right 4.8s var(--spring-soft) infinite; }
+.fig-a .arm-in { animation: meet-arm-a 4.8s var(--spring-soft) infinite; }
+.fig-b .arm-in { animation: meet-arm-b 4.8s var(--spring-soft) infinite; }
+.fig-c { animation: meet-join 4.8s var(--spring-soft) infinite; }
+.fig-d { animation: meet-join 4.8s var(--spring-soft) infinite 0.08s; }
+.hand-join { animation: meet-dot 4.8s var(--spring-soft) infinite; }
+.meet-word { animation: meet-word 4.8s var(--spring-soft) infinite; }
+
+@keyframes meet-left {
+  0% { opacity: 0; transform: translateX(-16px); }
+  10% { opacity: 1; transform: none; }
+  84% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateX(-8px); }
+}
+
+@keyframes meet-right {
+  0% { opacity: 0; transform: translateX(16px); }
+  10% { opacity: 1; transform: none; }
+  84% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateX(8px); }
+}
+
+@keyframes meet-arm-a {
+  0%, 12% { transform: rotate(0deg); }
+  26%, 80% { transform: rotate(-19deg); }
+  92%, 100% { transform: rotate(0deg); }
+}
+
+@keyframes meet-arm-b {
+  0%, 12% { transform: rotate(0deg); }
+  26%, 80% { transform: rotate(19deg); }
+  92%, 100% { transform: rotate(0deg); }
+}
+
+@keyframes meet-join {
+  0%, 24% { opacity: 0; transform: translateY(6px); }
+  34% { opacity: 1; transform: none; }
+  84% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(4px); }
+}
+
+@keyframes meet-dot {
+  0%, 24% { opacity: 0; transform: scale(0.4); }
+  32% { opacity: 1; transform: scale(1); }
+  84% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.6); }
+}
+
+@keyframes meet-word {
+  0%, 46% { opacity: 0; transform: translateY(5px) scale(0.96); }
+  58%, 84% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meet-art .fig,
+  .meet-art .arm,
+  .meet-art .hand-join,
+  .meet-word { animation: none !important; opacity: 1 !important; transform: none !important; }
+}
+
 .search-wrap {
   display: flex;
   flex-direction: column;
@@ -3043,6 +3143,16 @@ html[data-theme='light'] .note-input { background: #FFFFFF; }
 }
 
 .set-row + .set-row { border-top: 1px solid var(--line); }
+
+.push-test {
+  display: block;
+  margin: 10px 2px 0;
+}
+
+.set-hint.is-bad {
+  border-color: rgba(240, 101, 92, 0.4);
+  background: rgba(240, 101, 92, 0.1);
+}
 
 .set-hint {
   margin: 8px 2px 0;
