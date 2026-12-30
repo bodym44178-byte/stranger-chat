@@ -804,8 +804,8 @@ html[data-theme='light'] .meet-word.word-on-dark { display: none; }
 html[data-theme='light'] .meet-word.word-on-light { display: block; }
 
 @keyframes meet-word {
-  0%, 62% { opacity: 0; }
-  70%, 92% { opacity: 1; }
+  0%, 74% { opacity: 0; }
+  82%, 92% { opacity: 1; }
   100% { opacity: 0; }
 }
 
