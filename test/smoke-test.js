@@ -397,6 +397,57 @@ async function runCapacity() {
 
 /* ------------------------------------- الرجوع لنفس الشات بعد القطع */
 
+/* ------------------------------------------- البلاغات والحجب الأوتوماتيك */
+
+async function runReports() {
+  const port = DEMO_PORT + 6;
+  const url = `ws://127.0.0.1:${port}`;
+  const srv = startServer(port, { REPORTS_TOKEN: 'testtoken' });
+  await sleep(900);
+
+  const V = await connect('RV', url);
+  send(V, { t: 'hello', sid: 'victim00001111', auto: false });
+  await waitFor(V, is('hello'), 'hello victim');
+
+  for (let i = 1; i <= 3; i += 1) {
+    const R = await connect('RR' + i, url);
+    send(R, { t: 'hello', sid: `reporter${i}000000`, auto: false });
+    await waitFor(R, is('hello'), 'hello reporter');
+    send(V, { t: 'start' });
+    send(R, { t: 'start' });
+    await waitFor(V, is('matched'), 'victim matched');
+    await waitFor(R, is('matched'), 'reporter matched');
+    send(R, { t: 'report', reason: 'rude' });
+    await waitFor(R, is('reported'), 'reported');
+    R.ws.close();
+    await sleep(150);
+  }
+
+  const banned = await waitFor(V, is('banned'), 'banned after three', 3000);
+  assert.ok(banned);
+  ok('تلات بلاغات من ناس مختلفة بتحجب الشخص أوتوماتيك');
+
+  send(V, { t: 'start' });
+  const again = await waitFor(V, is('banned'), 'banned on start');
+  assert.ok(again);
+  ok('المحجوب مبيقدرش يتطابق تاني');
+
+  // صفحة البلاغات: من غير توكن مفتوحة لأي حد، وبالتوكن بتوري البلاغات
+  const noKey = await fetch(`http://127.0.0.1:${port}/reports`);
+  assert.equal(noKey.status, 404);
+  const wrong = await fetch(`http://127.0.0.1:${port}/reports?key=nope`);
+  assert.equal(wrong.status, 404);
+  const right = await fetch(`http://127.0.0.1:${port}/reports?key=testtoken`);
+  assert.equal(right.status, 200);
+  const html = await right.text();
+  assert.ok(html.includes('Reports') && html.includes('rude'));
+  ok('صفحة البلاغات مفتوحة بس بالتوكن وبتوري البلاغ');
+
+  V.ws.close();
+  await sleep(150);
+  srv.kill();
+}
+
 async function runReconnect() {
   // سيرفر خاص بالاختبار ده عشان مفيش حد مستني من اختبارات تانية
   const port = DEMO_PORT + 5;
@@ -1388,6 +1439,7 @@ async function main() {
   await runScoreGames(E, F);
   await runCapacity();
   await runReconnect();
+  await runReports();
   E.ws.close();
   F.ws.close();
   lone.ws.close();

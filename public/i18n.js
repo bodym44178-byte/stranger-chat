@@ -530,6 +530,8 @@
     'Reaching the owner': 'الوصول لصاحب الموقع',
     'A report from inside a chat is the way to reach the owner of this site.':
       'البلاغ من جوه الشات هو الطريقة الوحيدة للوصول لصاحب الموقع.',
+    'This connection was blocked after several reports. It cannot be matched again today.':
+      'الاتصال ده اتحجب بعد كذا بلاغ. مش هيتطابق تاني النهارده.',
   });
 
   /* Strings with numbers or names inside: matched by shape, not exactly. */

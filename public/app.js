@@ -780,6 +780,11 @@ function handle(msg) {
           : TEXT.peerLeft);
       break;
 
+    case 'banned':
+      setRoomToken(null);
+      showEnded('This connection was blocked after several reports. It cannot be matched again today.');
+      break;
+
     case 'reported':
       showEnded(TEXT.reported);
       break;

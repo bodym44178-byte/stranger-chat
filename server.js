@@ -55,6 +55,50 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+/**
+ * صفحة صاحب الموقع: آخر البلاغات. مفتوحة بس بـ REPORTS_TOKEN في البيئة،
+ * ولو مش متظبط بترجّع رسالة تقول كده بدل ما تفتح لأي حد.
+ */
+function serveReports(req, res) {
+  const token = process.env.REPORTS_TOKEN || '';
+  let key = '';
+  try {
+    key = new URL(req.url, 'http://localhost').searchParams.get('key') || '';
+  } catch { /* ignore */ }
+
+  if (!token) {
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Set REPORTS_TOKEN in this service\'s environment, then open /reports?key=<that value>.');
+    return;
+  }
+  if (key !== token) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return;
+  }
+
+  const rows = reports.slice().reverse().map((r) => (
+    '<tr><td>' + esc(new Date(r.at).toISOString().replace('T', ' ').slice(0, 19))
+    + '</td><td>' + esc(r.reason) + '</td><td>' + esc(r.from) + '</td><td>' + esc(r.about)
+    + '</td><td>' + esc(r.country) + '</td></tr>'
+  )).join('');
+  const blocked = Array.from(autoBlocked.keys()).map((sid) => '<li>' + esc(sid.slice(0, 6)) + '</li>').join('');
+
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end('<!doctype html><meta charset="utf-8"><title>Reports</title>'
+    + '<style>body{font:14px system-ui;background:#111;color:#eee;padding:24px}'
+    + 'table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #333;padding:6px 8px;text-align:left}'
+    + 'th{color:#888;font-weight:600}</style>'
+    + '<h1>Reports</h1><p>' + reports.length + ' in memory (the last ' + REPORT_LOG_MAX + '), newest first. '
+    + 'They are also written to the service log as [report] lines.</p>'
+    + '<table><tr><th>when (UTC)</th><th>reason</th><th>from</th><th>about</th><th>country</th></tr>'
+    + rows + '</table>'
+    + '<h2>Auto-blocked right now</h2><ul>' + (blocked || '<li>none</li>') + '</ul>');
+}
+
 function serveStatic(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -65,6 +109,10 @@ function serveStatic(req, res) {
   let pathname;
   try {
     pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (pathname === '/reports') {
+      serveReports(req, res);
+      return;
+    }
   } catch {
     res.writeHead(400).end('Bad Request');
     return;
@@ -421,6 +469,13 @@ const lastSeen = new Map();     // sid -> آخر مرة كان متصل (للأ�
 const watchers = new Map();     // sid -> Set<Client> اللي بيتابعوا ظهوره
 const pausedRooms = new Map();  // sid -> { room, side, timer } — غرفة مستنية صاحبها يرجع
 const resumeWait = new Map();   // token -> { client, timer } — لمّ الاتنين بعد restart
+const reports = [];             // آخر البلاغات (في الذاكرة بس)
+const reportsAgainst = new Map(); // sid -> Map<reporterSid, وقت>
+const autoBlocked = new Map();  // sid -> لحد امتى محجوب
+
+const REPORT_LOG_MAX = 200;
+const AUTO_BLOCK_REPORTS = 3;                     // ٣ أشخاص مختلفين
+const AUTO_BLOCK_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LAST_SEEN_MAX = 20000;
 
 let nextClientId = 1;
@@ -552,6 +607,10 @@ function sharedInterests(a, b) {
 function enqueue(client) {
   if (!client.sid || !client.conn.open) return;
   if (client.status === 'chatting' || client.status === 'waiting') return;
+  if (isBanned(client.sid)) {
+    client.send({ t: 'banned' });
+    return;
+  }
 
   client.status = 'waiting';
   client.waitingSince = Date.now();
@@ -831,6 +890,54 @@ function pairFriends(a, b) {
   a.status = b.status = 'idle';
   openRoom(a, b, true);
   broadcastStats();
+  return true;
+}
+
+/**
+ * بلاغ: بيتسجل، وبيتبعت للسجل بتاع الاستضافة، ولو ٣ أشخاص مختلفين بلّغوا عن نفس
+ * الشخص في ٢٤ ساعة بيتحجب أوتوماتيك.
+ */
+function noteReport(reporter, target, reason) {
+  const at = Date.now();
+  const entry = {
+    at,
+    reason: String(reason || '').slice(0, 40),
+    from: reporter && reporter.sid ? reporter.sid.slice(0, 6) : null,
+    about: target && target.sid ? target.sid.slice(0, 6) : null,
+    country: target ? (target.country || null) : null,
+  };
+  reports.push(entry);
+  if (reports.length > REPORT_LOG_MAX) reports.shift();
+  console.log('[report]', JSON.stringify(entry));
+
+  if (!target || !target.sid || !reporter || !reporter.sid) return;
+  let by = reportsAgainst.get(target.sid);
+  if (!by) {
+    by = new Map();
+    reportsAgainst.set(target.sid, by);
+  }
+  by.set(reporter.sid, at);
+  for (const [sid, when] of by) {
+    if (at - when > AUTO_BLOCK_WINDOW_MS) by.delete(sid);
+  }
+  if (by.size >= AUTO_BLOCK_REPORTS) {
+    autoBlocked.set(target.sid, at + AUTO_BLOCK_WINDOW_MS);
+    console.log('[auto-block]', target.sid.slice(0, 6), 'distinct reports', by.size);
+    target.send({ t: 'banned' });
+    if (target.room) closeRoom(target.room, target, 'blocked');
+    target.status = 'idle';
+    broadcastStats();
+  }
+}
+
+function isBanned(sid) {
+  if (!sid) return false;
+  const until = autoBlocked.get(sid);
+  if (!until) return false;
+  if (Date.now() > until) {
+    autoBlocked.delete(sid);
+    return false;
+  }
   return true;
 }
 
@@ -1390,7 +1497,10 @@ async function handleMessage(client, raw) {
             blockedPairs.delete(blockedPairs.values().next().value);
           }
         }
+        noteReport(client, other, reason);
         closeRoom(room, client, 'report');
+      } else {
+        noteReport(client, null, reason);
       }
       client.send({ t: 'reported', reason });
       client.status = 'idle';
