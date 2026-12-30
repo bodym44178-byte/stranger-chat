@@ -54,6 +54,8 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => (

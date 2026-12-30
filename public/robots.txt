@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /owner
+Disallow: /reports
+Disallow: /api/
+
+Sitemap: https://stranger-chat-production-abe4f6e2.up.railway.app/sitemap.xml
