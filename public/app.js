@@ -3748,3 +3748,77 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell بس */ });
   });
 }
+
+/* ------------------------------------------------------- إشعارات الموبايل */
+
+const pushRow = document.getElementById('push-row');
+const pushState = document.getElementById('push-state');
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+function urlB64ToUint8(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function paintPush(state) {
+  if (!pushState) return;
+  pushState.textContent = state;
+}
+
+async function subscribePush() {
+  if (!pushSupported()) return false;
+  const reg = await navigator.serviceWorker.ready;
+  const res = await fetch('/push/key', { cache: 'no-store' });
+  const data = await res.json();
+  if (!data || !data.key) return false;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlB64ToUint8(data.key),
+    });
+  }
+  const out = await fetch('/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sid: loadSid(), subscription: sub.toJSON() }),
+  });
+  return out.ok;
+}
+
+async function refreshPushState() {
+  if (!pushSupported()) { paintPush('Not supported'); return; }
+  if (Notification.permission === 'granted') {
+    try {
+      const ok = await subscribePush();
+      paintPush(ok ? 'On' : 'Off');
+    } catch { paintPush('Off'); }
+    return;
+  }
+  paintPush(Notification.permission === 'denied' ? 'Blocked' : 'Off');
+}
+
+if (pushRow) {
+  pushRow.addEventListener('click', async () => {
+    if (!pushSupported()) { toast('This browser cannot show notifications'); return; }
+    if (Notification.permission === 'denied') { toast('Notifications are blocked for this site in the browser settings'); return; }
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') { paintPush('Off'); return; }
+    try {
+      const ok = await subscribePush();
+      paintPush(ok ? 'On' : 'Off');
+      toast(ok ? 'Notifications are on for this device' : 'Could not turn notifications on');
+    } catch {
+      paintPush('Off');
+      toast('Could not turn notifications on');
+    }
+  });
+}
+
+window.addEventListener('load', () => { refreshPushState().catch(() => {}); });

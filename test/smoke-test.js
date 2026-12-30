@@ -516,6 +516,30 @@ async function runReports() {
   const oRight = await fetch(`http://127.0.0.1:${port}/owner?key=testtoken`);
   assert.equal(oRight.status, 200);
   const oHtml = await oRight.text();
+  // إشعارات الموبايل: المفتاح العام بيرجع، والاشتراك الغلط بيترفض
+  const pk = await fetch(`http://127.0.0.1:${port}/push/key`);
+  assert.equal(pk.status, 200);
+  const pkJson = await pk.json();
+  assert.ok(typeof pkJson.key === 'string' && pkJson.key.length > 40);
+  ok('مفتاح الإشعارات بيرجع من السيرفر');
+
+  const badSub = await fetch(`http://127.0.0.1:${port}/push/subscribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sid: 'someone00001111', subscription: { endpoint: 'x' } }),
+  });
+  assert.equal(badSub.status, 400);
+  const goodSub = await fetch(`http://127.0.0.1:${port}/push/subscribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sid: 'someone00001111',
+      subscription: { endpoint: 'https://push.example/abc', keys: { p256dh: 'k', auth: 'a' } },
+    }),
+  });
+  assert.equal(goodSub.status, 200);
+  ok('الاشتراك في الإشعارات بيتسجل والاشتراك الناقص بيترفض');
+
   assert.ok(oHtml.includes('لوحة الموقع'));
   assert.ok(oHtml.includes('آخر البلاغات') && oHtml.includes('rude'));
   assert.ok(!/online right now|Owner dashboard/.test(oHtml));

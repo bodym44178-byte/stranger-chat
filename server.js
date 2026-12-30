@@ -185,7 +185,9 @@ function serveOwner(req, res) {
 }
 
 function serveStatic(req, res) {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
+  // الاشتراك في الإشعارات هو الـPOST الوحيد المسموح
+  const isPushSubscribe = req.method === 'POST' && String(req.url || '').split('?')[0] === '/push/subscribe';
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !isPushSubscribe) {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');
     return;
@@ -200,6 +202,39 @@ function serveStatic(req, res) {
     }
     if (pathname === '/owner') {
       serveOwner(req, res);
+      return;
+    }
+    if (pathname === '/push/key') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ key: vapidKeys ? vapidKeys.publicKey : null, ready: Boolean(webpush) }));
+      return;
+    }
+    if (pathname === '/push/subscribe') {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Method Not Allowed');
+        return;
+      }
+      let raw = '';
+      req.on('data', (chunk) => {
+        raw += chunk;
+        if (raw.length > 20000) req.destroy();
+      });
+      req.on('end', () => {
+        let body = null;
+        try { body = JSON.parse(raw); } catch { body = null; }
+        const sid = body && sanitizeSid(body.sid);
+        const sub = body && body.subscription;
+        const okSub = sub && typeof sub.endpoint === 'string' && sub.keys && typeof sub.keys.p256dh === 'string' && typeof sub.keys.auth === 'string';
+        if (!sid || !okSub) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'bad_request' }));
+          return;
+        }
+        pushSubs.set(sid, { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: true }));
+      });
       return;
     }
   } catch {
@@ -585,6 +620,28 @@ const friendNotes = new Map();   // sid -> [{ id, from, at, text }]
 const NOTE_MAX = 10;             // أقصى عدد رسايل مستنية لأي شخص
 const NOTE_TEXT_MAX = 280;
 const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/* إشعارات الموبايل: مفاتيح VAPID بتتولد مع كل تشغيل، والاشتراكات في الذاكرة.
+   يعني بعد أي إعادة تشغيل لازم الصفحة تتفتح تاني عشان تسجّل نفسها. */
+let webpush = null;
+try { webpush = require('web-push'); } catch { webpush = null; }
+let vapidKeys = null;
+if (webpush) {
+  vapidKeys = webpush.generateVAPIDKeys();
+  try {
+    webpush.setVapidDetails('mailto:owner@stranger-chat.local', vapidKeys.publicKey, vapidKeys.privateKey);
+  } catch { webpush = null; }
+}
+const pushSubs = new Map();   // sid -> subscription
+
+function pushTo(sid, payload) {
+  if (!webpush || !sid) return;
+  const sub = pushSubs.get(sid);
+  if (!sub) return;
+  webpush.sendNotification(sub, JSON.stringify(payload)).catch((err) => {
+    if (err && (err.statusCode === 404 || err.statusCode === 410)) pushSubs.delete(sid);
+  });
+}
 let nextNoteId = 1;
 
 function pruneNotes(sid) {
@@ -1610,6 +1667,15 @@ async function handleMessage(client, raw) {
         return;
       }
       const { note, count } = saveNote(toSid, client.sid, text);
+      const targetOnline = Boolean(bySid.get(toSid) && bySid.get(toSid).conn.open);
+      if (!targetOnline) {
+        pushTo(toSid, {
+          title: 'صاحبك سابلك رسالة',
+          body: text.slice(0, 90),
+          url: '/',
+          tag: 'note-' + note.id,
+        });
+      }
       const target = bySid.get(toSid);
       if (target && target.conn.open) {
         target.send({ t: 'friend_note', id: note.id, text: note.text, at: note.at, from: { sid: client.sid, country: client.showCountry === false ? null : (client.country || null) } });

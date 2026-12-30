@@ -52,3 +52,30 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
+
+/* إشعارات الموبايل: بتوصل من السيرفر والسيرفر شغال.
+   الاشتراك نفسه في الذاكرة، فبعد أي إعادة تشغيل الصفحة بتسجّل نفسها تاني. */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const title = data.title || 'Stranger';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: data.body || '',
+    tag: data.tag || 'stranger',
+    icon: '/icon-192.png',
+    badge: '/favicon-32.png',
+    data: { url: data.url || '/' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) {
+      if (c.url.includes(self.location.origin)) { await c.focus(); return; }
+    }
+    await self.clients.openWindow(url);
+  })());
+});
