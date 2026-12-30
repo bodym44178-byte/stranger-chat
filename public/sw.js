@@ -1,10 +1,12 @@
 /* Stranger — offline shell.
    الشبكة الأول دايمًا، والكاش بس لما النت يقطع. عشان كده مفيش نسخة قديمة بعد أي نشر. */
-const CACHE = 'stranger-shell-v1';
+const CACHE = 'stranger-shell-v2';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/i18n.js',
-  '/manifest.webmanifest', '/favicon.svg',
+  '/manifest.webmanifest', '/favicon.ico',
   '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png',
+  '/favicon-16.png', '/favicon-32.png', '/favicon-48.png', '/favicon-64.png',
+  '/brand-lockup-dark.svg', '/brand-lockup-light.svg',
 ];
 
 self.addEventListener('install', (e) => {
