@@ -1102,6 +1102,136 @@ function moveTabIndicator(animate = true) {
   }
 }
 
+/* ------------------------------------------------------- swipe between tabs */
+
+const TAB_ORDER = ['chat', 'friends', 'history', 'settings'];
+const SWIPE_LOCK = 12;
+const SWIPE_SLOP = 1.2;
+let swipe = null;
+let swallowClickUntil = 0;
+
+function tabGeometry(name) {
+  const el2 = tabsWrap && tabsWrap.querySelector(`.tab[data-tab="${name}"]`);
+  if (!el2) return null;
+  const c = tabsWrap.getBoundingClientRect();
+  const r = el2.getBoundingClientRect();
+  if (!r.width) return null;
+  return { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height };
+}
+
+function paintIndicator(g) {
+  if (!tabIndicator || !g) return;
+  tabIndicator.style.width = `${g.w}px`;
+  tabIndicator.style.height = `${g.h}px`;
+  tabIndicator.style.transform = `translate(${g.x}px, ${g.y}px)`;
+  tabIndicator.classList.add('is-ready');
+}
+
+function swipeRender(dx) {
+  const from = tabGeometry(TAB_ORDER[swipe.i0]);
+  if (!from) return;
+  const rtl = document.documentElement.dir === 'rtl';
+  const forward = dx < 0 ? (rtl ? -1 : 1) : (rtl ? 1 : -1);
+  const to = tabGeometry(TAB_ORDER[swipe.i0 + forward]);
+  if (!to) {
+    // آخر تاب: مقاومة بدل ما نعدي
+    const rubber = Math.max(-1, Math.min(1, dx / from.w)) * 0.22;
+    paintIndicator({ x: from.x + rubber * from.w, y: from.y, w: from.w, h: from.h });
+    return;
+  }
+  const p = Math.max(0, Math.min(1, Math.abs(dx) / from.w));
+  paintIndicator({
+    x: from.x + (to.x - from.x) * p,
+    y: from.y,
+    w: from.w + (to.w - from.w) * p,
+    h: from.h,
+  });
+}
+
+function swipeTarget(t) {
+  if (!t || !t.closest) return false;
+  if (!t.closest('.tabs, .stage')) return false;
+  if (t.closest('input, textarea, select, [contenteditable], .game-sheet, .sheet, .modal, .notif-panel, .sticker-pop, .react-pop, [data-noswipe]')) return false;
+  return true;
+}
+
+function swipeBegin(target, x, y, kind) {
+  if (swipe) return;
+  if (!swipeTarget(target)) return;
+  swipe = { kind, x0: x, y0: y, dx: 0, i0: Math.max(0, TAB_ORDER.indexOf(tab)), locked: false };
+}
+
+function swipeUpdate(x, y) {
+  if (!swipe) return false;
+  const dx = x - swipe.x0;
+  const dy = y - swipe.y0;
+  if (!swipe.locked) {
+    if (Math.abs(dy) > SWIPE_LOCK && Math.abs(dy) > Math.abs(dx)) { swipe = null; return false; }
+    if (Math.abs(dx) < SWIPE_LOCK || Math.abs(dx) < Math.abs(dy) * SWIPE_SLOP) return false;
+    swipe.locked = true;
+    document.body.classList.add('is-swiping');
+  }
+  swipe.dx = dx;
+  swipeRender(dx);
+  return true;
+}
+
+function swipeFinish() {
+  if (!swipe) return;
+  const s = swipe;
+  swipe = null;
+  document.body.classList.remove('is-swiping');
+  if (!s.locked) return;
+  swallowClickUntil = performance.now() + 320;
+  const from = tabGeometry(TAB_ORDER[s.i0]);
+  const rtl = document.documentElement.dir === 'rtl';
+  const forward = s.dx < 0 ? (rtl ? -1 : 1) : (rtl ? 1 : -1);
+  const p = from ? Math.min(1, Math.abs(s.dx) / from.w) : 0;
+  let next = s.i0;
+  if (p > 0.5 && TAB_ORDER[s.i0 + forward]) next = s.i0 + forward;
+  if (tabIndicator) {
+    tabIndicator.style.transition = '';
+    void tabIndicator.offsetWidth;
+  }
+  setTab(TAB_ORDER[next]);
+}
+
+/* لمس: بنمسك الحركة بنفسنا عشان نمنع السكرول بس لما نتأكد إنها أفقية */
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 1) return;
+  swipeBegin(e.target, e.touches[0].clientX, e.touches[0].clientY, 'touch');
+}, { passive: true });
+
+document.addEventListener('touchmove', (e) => {
+  if (!swipe || swipe.kind !== 'touch') return;
+  const t = e.touches[0];
+  if (!t) return;
+  if (swipeUpdate(t.clientX, t.clientY) && e.cancelable) e.preventDefault();
+}, { passive: false });
+
+document.addEventListener('touchend', () => swipeFinish(), { passive: true });
+document.addEventListener('touchcancel', () => swipeFinish(), { passive: true });
+
+/* ماوس: نفس الحكاية للسحب بالماوس */
+document.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  swipeBegin(e.target, e.clientX, e.clientY, 'mouse');
+}, { passive: true });
+
+document.addEventListener('mousemove', (e) => {
+  if (!swipe || swipe.kind !== 'mouse') return;
+  swipeUpdate(e.clientX, e.clientY);
+}, { passive: true });
+
+document.addEventListener('mouseup', () => swipeFinish(), { passive: true });
+
+document.addEventListener('click', (e) => {
+  if (performance.now() < swallowClickUntil) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+}, true);
+
 function setTab(name) {
   tab = name;
   for (const t of el.tabs) {
@@ -1136,6 +1266,12 @@ function setTab(name) {
 for (const t of el.tabs) t.addEventListener('click', () => setTab(t.dataset.tab));
 
 window.addEventListener('resize', () => moveTabIndicator(false));
+
+/* التابات بتتغير عرضها (لغة، بادج) — المؤشر يتبع من غير حركة */
+if (window.ResizeObserver) new ResizeObserver(() => moveTabIndicator(false)).observe(tabsWrap);
+if (window.MutationObserver) {
+  new MutationObserver(() => moveTabIndicator(false)).observe(tabsWrap, { childList: true, subtree: true, characterData: true });
+}
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveTabIndicator(false));
 window.addEventListener('load', () => moveTabIndicator(false));
 for (const n of el.navItems) n.addEventListener('click', () => setTab(n.dataset.tab));

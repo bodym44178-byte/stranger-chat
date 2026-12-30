@@ -3478,6 +3478,16 @@ html[dir='rtl'] .bubble { unicode-bidi: plaintext; }
   .tab-indicator { transition: none; }
 }
 
+/* سحب بالإصبع بين التابات: المتصفح يمسك السكرول الرأسي، واحنا نمسك الأفقي */
+.tabs, .stage { touch-action: pan-y; }
+
+body.is-swiping {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.is-swiping .tab-indicator { transition: none; }
+
 /* من غير دعم للـ backdrop-filter: سطح معتم مقروء بدل ما يبان شفاف */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .game-sheet,
