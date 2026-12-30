@@ -745,10 +745,15 @@ html[data-theme='light'] .logo-on-light { display: block; }
 .meet { position: relative; width: 232px; height: 122px; margin-bottom: 2px; }
 .meet-stage { position: absolute; left: 0; top: 23.4px; width: 232px; height: 75.2px; overflow: visible; color: var(--accent-2); }
 .meet-stage .head, .meet-stage .arc, .meet-stage .qmark { fill: none; stroke: currentColor; stroke-width: 2.84; stroke-linecap: round; stroke-linejoin: round; }
-.meet-stage .head { transform-box: view-box; animation: meet-head 8s cubic-bezier(.42,0,.3,1) infinite; }
+
 @keyframes meet-head { 0%, 95% { opacity: 1; transform: scale(1); } 99%, 100% { opacity: 0; transform: scale(.6); } }
-@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 5.6; } }
-.qmark { stroke: var(--accent); stroke-width: 5.6; }
+@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 5.0; } }
+.qmark { stroke: var(--accent); stroke-width: 5.0; }
+.head-0 { animation: head-0 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-0 {
+  0%, 26.0% { opacity: 1; }
+  31.0%, 100% { opacity: 0; }
+}
 .arc-0 { animation: arc-0 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-0 {
   0%, 26.0% { d: path("M 256.35 30.41 L 256.35 32.91 L 256.35 35.41 L 256.35 37.9 L 256.35 40.4 L 256.35 42.9 L 256.35 45.4 L 256.35 47.89 L 256.35 50.39 L 256.35 52.89 L 256.35 55.39 L 256.35 57.89 L 256.35 60.38 L 256.35 62.88 L 256.35 65.38"); opacity: 0; }
@@ -783,6 +788,11 @@ html[data-theme='light'] .logo-on-light { display: block; }
   20.0% { d: path("M 256.35 40.7 L 256.97 41.88 L 257.6 43.05 L 258.22 44.23 L 258.85 45.4 L 259.47 46.58 L 260.1 47.75 L 260.72 48.92 L 261.34 50.1 L 261.97 51.27 L 262.59 52.45 L 263.22 53.62 L 263.84 54.8 L 264.47 55.97 L 265.09 57.15"); opacity: 1; }
   34.0% { d: path("M 259.32 43.95 L 258.17 43.3 L 257.01 43.07 L 255.88 43.37 L 254.78 44.06 L 253.78 45.02 L 252.93 46.17 L 252.16 47.4 L 251.37 48.62 L 250.55 49.75 L 249.73 50.8 L 248.92 51.8 L 248.09 52.82 L 247.2 53.84 L 246.29 54.87"); opacity: 1; }
   96%, 100% { d: path("M 259.32 43.95 L 258.17 43.3 L 257.01 43.07 L 255.88 43.37 L 254.78 44.06 L 253.78 45.02 L 252.93 46.17 L 252.16 47.4 L 251.37 48.62 L 250.55 49.75 L 249.73 50.8 L 248.92 51.8 L 248.09 52.82 L 247.2 53.84 L 246.29 54.87"); opacity: 1; }
+}
+.head-1 { animation: head-1 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-1 {
+  0%, 33.0% { opacity: 1; }
+  38.0%, 100% { opacity: 0; }
 }
 .arc-5 { animation: arc-5 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-5 {
@@ -819,6 +829,11 @@ html[data-theme='light'] .logo-on-light { display: block; }
   41.0% { d: path("M 281.03 53.23 L 283.14 55.08 L 285.68 56.34 L 288.33 56.84 L 289.75 56.89 L 288.9 56.85 L 286.45 56.53 L 283.86 55.52 L 281.83 53.79 L 280.13 52.03 L 278.2 51.23 L 275.89 51.81 L 273.47 53.29 L 270.98 54.89 L 268.34 56.28"); opacity: 1; }
   96%, 100% { d: path("M 281.03 53.23 L 283.14 55.08 L 285.68 56.34 L 288.33 56.84 L 289.75 56.89 L 288.9 56.85 L 286.45 56.53 L 283.86 55.52 L 281.83 53.79 L 280.13 52.03 L 278.2 51.23 L 275.89 51.81 L 273.47 53.29 L 270.98 54.89 L 268.34 56.28"); opacity: 1; }
 }
+.head-2 { animation: head-2 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-2 {
+  0%, 40.0% { opacity: 1; }
+  45.0%, 100% { opacity: 0; }
+}
 .arc-10 { animation: arc-10 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-10 {
   0%, 40.0% { d: path("M 306.96 30.41 L 306.96 32.91 L 306.96 35.41 L 306.96 37.9 L 306.96 40.4 L 306.96 42.9 L 306.96 45.4 L 306.96 47.89 L 306.96 50.39 L 306.96 52.89 L 306.96 55.39 L 306.96 57.89 L 306.96 60.38 L 306.96 62.88 L 306.96 65.38"); opacity: 0; }
@@ -853,6 +868,11 @@ html[data-theme='light'] .logo-on-light { display: block; }
   34.0% { d: path("M 306.96 40.7 L 307.58 41.88 L 308.21 43.05 L 308.83 44.23 L 309.46 45.4 L 310.08 46.58 L 310.71 47.75 L 311.33 48.92 L 311.95 50.1 L 312.58 51.27 L 313.2 52.45 L 313.83 53.62 L 314.45 54.8 L 315.08 55.97 L 315.7 57.15"); opacity: 1; }
   48.0% { d: path("M 311.33 39.58 L 309.81 41.22 L 308.44 43.09 L 307.19 45.12 L 305.85 47.03 L 304.31 48.62 L 302.79 50.11 L 301.75 51.87 L 301.35 53.59 L 301.17 54.33 L 300.51 54.11 L 298.98 54.03 L 296.84 54.59 L 294.62 55.48 L 292.5 56.46"); opacity: 1; }
   96%, 100% { d: path("M 311.33 39.58 L 309.81 41.22 L 308.44 43.09 L 307.19 45.12 L 305.85 47.03 L 304.31 48.62 L 302.79 50.11 L 301.75 51.87 L 301.35 53.59 L 301.17 54.33 L 300.51 54.11 L 298.98 54.03 L 296.84 54.59 L 294.62 55.48 L 292.5 56.46"); opacity: 1; }
+}
+.head-3 { animation: head-3 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-3 {
+  0%, 47.0% { opacity: 1; }
+  52.0%, 100% { opacity: 0; }
 }
 .arc-15 { animation: arc-15 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-15 {
@@ -889,6 +909,11 @@ html[data-theme='light'] .logo-on-light { display: block; }
   55.0% { d: path("M 329.0 56.16 L 328.27 54.31 L 327.65 52.29 L 326.97 50.37 L 325.78 49.02 L 323.89 48.45 L 321.64 48.23 L 319.59 47.7 L 318.16 46.45 L 317.45 44.51 L 317.19 42.24 L 316.91 40.15 L 316.06 38.87 L 314.47 38.68 L 312.43 39.19"); opacity: 1; }
   96%, 100% { d: path("M 329.0 56.16 L 328.27 54.31 L 327.65 52.29 L 326.97 50.37 L 325.78 49.02 L 323.89 48.45 L 321.64 48.23 L 319.59 47.7 L 318.16 46.45 L 317.45 44.51 L 317.19 42.24 L 316.91 40.15 L 316.06 38.87 L 314.47 38.68 L 312.43 39.19"); opacity: 1; }
 }
+.head-4 { animation: head-4 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-4 {
+  0%, 54.0% { opacity: 1; }
+  59.0%, 100% { opacity: 0; }
+}
 .arc-20 { animation: arc-20 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-20 {
   0%, 54.0% { d: path("M 367.45 30.41 L 367.45 32.91 L 367.45 35.41 L 367.45 37.9 L 367.45 40.4 L 367.45 42.9 L 367.45 45.4 L 367.45 47.89 L 367.45 50.39 L 367.45 52.89 L 367.45 55.39 L 367.45 57.89 L 367.45 60.38 L 367.45 62.88 L 367.45 65.38"); opacity: 0; }
@@ -923,6 +948,11 @@ html[data-theme='light'] .logo-on-light { display: block; }
   48.0% { d: path("M 367.45 40.7 L 368.07 41.88 L 368.7 43.05 L 369.32 44.23 L 369.95 45.4 L 370.57 46.58 L 371.2 47.75 L 371.82 48.92 L 372.44 50.1 L 373.07 51.27 L 373.69 52.45 L 374.32 53.62 L 374.94 54.8 L 375.57 55.97 L 376.19 57.15"); opacity: 1; }
   62.0% { d: path("M 362.02 46.9 L 360.34 48.37 L 358.75 49.83 L 357.6 51.58 L 357.09 53.46 L 356.91 54.49 L 356.38 54.36 L 355.05 54.14 L 353.02 54.59 L 350.73 55.44 L 348.37 56.19 L 346.05 56.35 L 344.03 55.58 L 342.43 54.24 L 341.0 52.93"); opacity: 1; }
   96%, 100% { d: path("M 362.02 46.9 L 360.34 48.37 L 358.75 49.83 L 357.6 51.58 L 357.09 53.46 L 356.91 54.49 L 356.38 54.36 L 355.05 54.14 L 353.02 54.59 L 350.73 55.44 L 348.37 56.19 L 346.05 56.35 L 344.03 55.58 L 342.43 54.24 L 341.0 52.93"); opacity: 1; }
+}
+.head-5 { animation: head-5 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-5 {
+  0%, 61.0% { opacity: 1; }
+  66.0%, 100% { opacity: 0; }
 }
 .arc-25 { animation: arc-25 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-25 {
@@ -959,6 +989,11 @@ html[data-theme='light'] .logo-on-light { display: block; }
   69.0% { d: path("M 401.13 42.91 L 399.83 39.12 L 397.07 37.12 L 393.39 37.56 L 390.11 39.98 L 387.76 43.63 L 386.1 47.83 L 384.21 51.71 L 381.17 54.46 L 377.3 55.63 L 374.02 54.63 L 372.42 51.3 L 372.15 46.69 L 372.09 42.15 L 371.68 38.13"); opacity: 1; }
   96%, 100% { d: path("M 401.13 42.91 L 399.83 39.12 L 397.07 37.12 L 393.39 37.56 L 390.11 39.98 L 387.76 43.63 L 386.1 47.83 L 384.21 51.71 L 381.17 54.46 L 377.3 55.63 L 374.02 54.63 L 372.42 51.3 L 372.15 46.69 L 372.09 42.15 L 371.68 38.13"); opacity: 1; }
 }
+.head-6 { animation: head-6 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-6 {
+  0%, 68.0% { opacity: 1; }
+  73.0%, 100% { opacity: 0; }
+}
 .arc-30 { animation: arc-30 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-30 {
   0%, 68.0% { d: path("M 441.52 30.41 L 441.52 32.91 L 441.52 35.41 L 441.52 37.9 L 441.52 40.4 L 441.52 42.9 L 441.52 45.4 L 441.52 47.89 L 441.52 50.39 L 441.52 52.89 L 441.52 55.39 L 441.52 57.89 L 441.52 60.38 L 441.52 62.88 L 441.52 65.38"); opacity: 0; }
@@ -993,6 +1028,11 @@ html[data-theme='light'] .logo-on-light { display: block; }
   62.0% { d: path("M 441.52 40.7 L 442.14 41.88 L 442.77 43.05 L 443.39 44.23 L 444.02 45.4 L 444.64 46.58 L 445.27 47.75 L 445.89 48.92 L 446.51 50.1 L 447.14 51.27 L 447.76 52.45 L 448.39 53.62 L 449.01 54.8 L 449.64 55.97 L 450.26 57.15"); opacity: 1; }
   76.0% { d: path("M 427.12 36.72 L 425.27 36.14 L 423.27 35.92 L 421.2 36.21 L 419.29 37.0 L 417.7 38.21 L 416.5 39.73 L 415.62 41.51 L 415.0 43.52 L 414.57 45.67 L 414.21 47.83 L 413.68 49.8 L 412.64 51.27 L 411.0 52.22 L 409.07 52.93"); opacity: 1; }
   96%, 100% { d: path("M 427.12 36.72 L 425.27 36.14 L 423.27 35.92 L 421.2 36.21 L 419.29 37.0 L 417.7 38.21 L 416.5 39.73 L 415.62 41.51 L 415.0 43.52 L 414.57 45.67 L 414.21 47.83 L 413.68 49.8 L 412.64 51.27 L 411.0 52.22 L 409.07 52.93"); opacity: 1; }
+}
+.head-7 { animation: head-7 8.0s cubic-bezier(.42,0,.3,1) infinite; }
+@keyframes head-7 {
+  0%, 75.0% { opacity: 1; }
+  80.0%, 100% { opacity: 0; }
 }
 .arc-35 { animation: arc-35 8.0s cubic-bezier(.42,0,.3,1) infinite, meet-weight 8.0s cubic-bezier(.42,0,.3,1) infinite; }
 @keyframes arc-35 {

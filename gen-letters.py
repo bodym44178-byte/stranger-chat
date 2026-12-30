@@ -112,7 +112,12 @@ for i in range(8):
     u, v = U(hx, hy)
     r = round(hr*232/240.0/232.0*246.9, 2)
     a0 = 26 + i*7.0; b0 = a0 + 8.0
-    heads.append(f'<circle class="head head-{i}" cx="{u}" cy="{v}" r="{r}" style="--t:{a0:.1f}%;--t2:{b0:.1f}%" />')
+    heads.append(f'<circle class="head head-{i}" cx="{u}" cy="{v}" r="{r}" />')
+    css.append(f""".head-{i} {{ animation: head-{i} {DUR}s cubic-bezier(.42,0,.3,1) infinite; }}
+@keyframes head-{i} {{
+  0%, {a0:.1f}% {{ opacity: 1; }}
+  {a0+5:.1f}%, 100% {{ opacity: 0; }}
+}}""")
     for k, (p1, p2) in enumerate(f['strokes']):
         start = line_d(U(*p1), U(*p2)); end = arc_d(user(letters[i][k]))
         idx = i*5 + k
@@ -167,10 +172,10 @@ base = '''/* شاشة البحث: ٨ ستيك مان، كل واحد جسمه ب
 .meet { position: relative; width: 232px; height: 122px; margin-bottom: 2px; }
 .meet-stage { position: absolute; left: 0; top: 23.4px; width: 232px; height: 75.2px; overflow: visible; color: var(--accent-2); }
 .meet-stage .head, .meet-stage .arc, .meet-stage .qmark { fill: none; stroke: currentColor; stroke-width: 2.84; stroke-linecap: round; stroke-linejoin: round; }
-.meet-stage .head { transform-box: view-box; animation: meet-head 8s cubic-bezier(.42,0,.3,1) infinite; }
+
 @keyframes meet-head { 0%, 95% { opacity: 1; transform: scale(1); } 99%, 100% { opacity: 0; transform: scale(.6); } }
-@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 5.6; } }
-.qmark { stroke: var(--accent); stroke-width: 5.6; }
+@keyframes meet-weight { 0%, 26% { stroke-width: 2.84; } 88%, 100% { stroke-width: 5.0; } }
+.qmark { stroke: var(--accent); stroke-width: 5.0; }
 ''' + '\n'.join(css) + qcss + '''
 
 .meet-word { position: absolute; left: 0; top: 23.4px; width: 232px; height: 75.2px; opacity: 0; }
