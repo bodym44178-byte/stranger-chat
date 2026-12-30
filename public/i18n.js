@@ -22,6 +22,13 @@
     'connecting…': 'بيتصل…',
     'offline': 'مش متصل',
     'Notifications': 'الإشعارات',
+    'Waiting for you': 'مستنية ليك',
+    'Leave a note': 'سيبه رسالة',
+    'Say something for them to find later': 'اكتب حاجة يلاقيها لما ييجي',
+    'Saved — it reaches them when they come online': 'اتحفظت — هتوصلهم أول ما ييجوا',
+    'Sent — they are online now': 'اتبعتت — هما أونلاين دلوقتي',
+    'A friend left you a message': 'صاحبك سابلك رسالة',
+    'Got it': 'وصلت',
     'Clear all': 'امسح الكل',
     'Sections': 'الأقسام',
 

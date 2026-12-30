@@ -248,6 +248,7 @@ let keepState = 'idle';       // idle | asked | friends
 let pendingPing = null;
 let msgCount = 0;
 let friendUnread = 0;
+let waitingNotes = [];        // رسايل صحابي اللي مستنية (في الذاكرة على السيرفر)
 const friendStatus = new Map();   // sid -> { online, lastSeen, hidden }
 
 const msgNodes = new Map();   // message id -> { row, reacts }
@@ -830,6 +831,24 @@ function handle(msg) {
 
     case 'friend_ping_sent':
       toast('Asked them to chat');
+      break;
+
+    case 'friend_notes':
+      waitingNotes = Array.isArray(msg.notes) ? msg.notes.slice() : [];
+      renderFriends();
+      if (waitingNotes.length) {
+        notify('friend', 'A friend left you a message', waitingNotes[waitingNotes.length - 1].text.slice(0, 90), waitingNotes[waitingNotes.length - 1].from || '');
+      }
+      break;
+
+    case 'friend_note':
+      waitingNotes.push({ id: msg.id, from: (msg.from && msg.from.sid) || '', text: msg.text, at: msg.at });
+      renderFriends();
+      toast('A friend left you a message');
+      break;
+
+    case 'friend_note_saved':
+      toast(msg.delivered ? 'Sent — they are online now' : 'Saved — it reaches them when they come online');
       break;
 
     case 'friend_declined':
@@ -2744,6 +2763,25 @@ function renderFriends() {
 
   el.friendsList.replaceChildren();
 
+  if (waitingNotes.length) {
+    const box = node('div', 'notes');
+    box.append(node('strong', 'notes-title', 'Waiting for you'));
+    for (const n of waitingNotes.slice().reverse()) {
+      const item = node('div', 'note');
+      const who = node('span', 'note-from', 'From ' + String(n.from || '').slice(0, 6));
+      const text = node('p', 'note-text', n.text);
+      const done = node('button', 'btn btn-ghost btn-sm', 'Got it');
+      done.type = 'button';
+      done.addEventListener('click', () => {
+        waitingNotes = waitingNotes.filter((x) => x.id !== n.id);
+        renderFriends();
+      });
+      item.append(who, text, done);
+      box.append(item);
+    }
+    el.friendsList.append(box);
+  }
+
   if (!all.length) {
     el.friendsList.append(emptyState(
       ['M20.8 8.6a5 5 0 0 0-7.1-7L12 3.3l-1.7-1.7a5 5 0 1 0-7.1 7.1L12 17.5l8.8-8.9Z'],
@@ -2777,13 +2815,38 @@ function renderFriends() {
     chat.addEventListener('click', () => {
       if (!send({ t: 'friend_ping', sid: f.sid })) toast('Still connecting…');
     });
+    const note = node('button', 'btn btn-ghost btn-sm', 'Leave a note');
+    note.type = 'button';
+    note.addEventListener('click', () => {
+      if (row.querySelector('.note-compose')) return;
+      const wrap = node('div', 'note-compose');
+      const input = node('input', 'note-input');
+      input.type = 'text';
+      input.maxLength = 280;
+      input.placeholder = 'Say something for them to find later';
+      input.setAttribute('aria-label', 'Message for ' + (countryName(f.country) || 'your friend'));
+      const go = node('button', 'btn btn-soft btn-sm', 'Send');
+      go.type = 'button';
+      const submit = () => {
+        const text = (input.value || '').trim();
+        if (!text) return;
+        if (!send({ t: 'friend_note', sid: f.sid, text })) { toast('Still connecting…'); return; }
+        wrap.remove();
+      };
+      go.addEventListener('click', submit);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+      wrap.append(input, go);
+      row.after(wrap);
+      input.focus();
+    });
+
     const remove = node('button', 'btn btn-ghost btn-sm', 'Remove');
     remove.type = 'button';
     remove.addEventListener('click', () => {
       removeFriend(f.sid);
       toast('Removed');
     });
-    actions.append(chat, remove);
+    actions.append(chat, note, remove);
 
     row.append(flag, main, actions);
     el.friendsList.append(row);
